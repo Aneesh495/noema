@@ -104,3 +104,18 @@ def test_batch_collator_attention_masks():
     pad_positions = (attention_mask == False)
     if pad_positions.any():
         assert (input_ids[pad_positions] == tok.pad_token_id).all()
+
+
+@pytest.mark.parametrize("flags", [[], [True], [True, True, True]])
+def test_token_accountant_rejects_mismatched_truncation_flags(flags):
+    accountant = TokenAccountant()
+    batch = torch.tensor([[1, 0], [2, 3]])
+    accountant.record_batch(batch, was_truncated=[False, True])
+    before = accountant.get_summary()
+
+    with pytest.raises(ValueError, match="one flag per sequence"):
+        accountant.record_batch(batch, was_truncated=flags)
+
+    assert accountant.get_summary() == before
+    assert accountant.record_batch(batch) == 3
+    assert accountant.get_summary().truncation_fraction == 0.25
