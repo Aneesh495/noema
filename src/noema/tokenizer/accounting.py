@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import torch
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class TokenAccountingSummary(BaseModel):
@@ -33,8 +33,13 @@ class TokenAccountant:
         token_tensor: torch.Tensor,
         was_truncated: list[bool] | None = None
     ) -> int:
-        """Record a batch of token tensors and return the nonpadding token count."""
+        """Record a batch and return its nonpadding token count.
+
+        If supplied, truncation flags must contain one entry per sequence.
+        """
         batch_size = token_tensor.size(0)
+        if was_truncated is not None and len(was_truncated) != batch_size:
+            raise ValueError("was_truncated must contain one flag per sequence")
         total_in_batch = token_tensor.numel()
         
         nonpad_mask = (token_tensor != self.pad_token_id)
@@ -46,7 +51,7 @@ class TokenAccountant:
         self.nonpadding_tokens += nonpad_count
         self.padding_tokens += pad_count
 
-        if was_truncated:
+        if was_truncated is not None:
             self.truncated_sequences += sum(1 for t in was_truncated if t)
 
         return nonpad_count
