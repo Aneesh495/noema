@@ -1,38 +1,77 @@
-"""Release packaging and reproducibility distribution generator."""
+"""Package the Noema research source without local build or training state."""
 
 from __future__ import annotations
 
-import json
-import shutil
+import gzip
+import os
+import subprocess
 import sys
 import tarfile
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+
+SOURCE_TYPES = {
+    "src": {".py"},
+    "tests": {".py"},
+    "docs": {".md", ".mmd"},
+    "lean": {".lean"},
+}
+ROOT_FILES = (
+    "CHARTER.md", "LICENSE", "Makefile", "README.md", "SECURITY.md",
+    "lean/lake-manifest.json", "lean/lean-toolchain", "pyproject.toml",
+)
+
+
+def source_files(root: Path) -> list[Path]:
+    files = {root / name for name in ROOT_FILES}
+    for folder, suffixes in SOURCE_TYPES.items():
+        for directory, subdirs, names in os.walk(root / folder):
+            subdirs[:] = [
+                name for name in subdirs
+                if not name.startswith(".") and name != "__pycache__"
+            ]
+            files.update(
+                Path(directory) / name for name in names
+                if not name.startswith(".") and Path(name).suffix in suffixes
+            )
+    if (root / ".git").exists():
+        tracked = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z"])
+        files.intersection_update(root / os.fsdecode(name) for name in tracked.split(b"\0") if name)
+    return sorted(
+        path for path in files
+        if path.is_file()
+        and not path.is_symlink()
+        and path.resolve().is_relative_to(root)
+    )
 
 
 def package_release(output_dir: str = "dist") -> int:
-    out_p = Path(output_dir)
-    out_p.mkdir(parents=True, exist_ok=True)
+    root = Path.cwd().resolve()
+    if not all((root / name).is_file() for name in ("pyproject.toml", "lean/lean-toolchain")):
+        raise ValueError("run the release command from the Noema source root")
 
-    print("=" * 70)
-    print("NOEMA REPRODUCIBILITY RELEASE PACKAGING (make release)")
-    print("=" * 70)
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    archive = out / "noema_release_v0.1.0.tar.gz"
+    files = source_files(root)
+    temporary: Path | None = None
+    try:
+        with NamedTemporaryFile(dir=out, delete=False) as raw:
+            temporary = Path(raw.name)
+            with gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed:
+                with tarfile.open(fileobj=compressed, mode="w") as tar:
+                    for path in files:
+                        with path.open("rb") as source:
+                            member = tarfile.TarInfo(path.relative_to(root).as_posix())
+                            member.size = os.fstat(source.fileno()).st_size
+                            tar.addfile(member, source)
+        temporary.replace(archive)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
-    release_tar = out_p / "noema_release_v0.1.0.tar.gz"
-    with tarfile.open(release_tar, "w:gz") as tar:
-        # Include core source, lean definitions, documentation, configs, and manifests
-        for folder in ["src", "lean", "docs", "tests"]:
-            p = Path(folder)
-            if p.exists():
-                tar.add(str(p), arcname=folder)
-                
-        for single_file in ["pyproject.toml", "Makefile", "README.md", "CHARTER.md"]:
-            p = Path(single_file)
-            if p.exists():
-                tar.add(str(p), arcname=single_file)
-
-    print(f"Packaged reproducible archive: {release_tar}")
-    print(f"Archive Size: {release_tar.stat().st_size:,} bytes")
-    print("Release package created successfully.")
+    print(f"Packaged reproducible source archive: {archive} ({archive.stat().st_size:,} bytes)")
     return 0
 
 
