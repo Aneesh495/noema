@@ -69,10 +69,10 @@ demo:
 	$(PYTHON) -m noema.demo
 
 acceptance:
-	$(PYTHON) -m noema.acceptance --run-id $(RUN_ID) --out-dir evidence/$(RUN_ID)
+	$(PYTHON) -m noema.cli acceptance --run-id "$(RUN_ID)" --out-dir "$(EVIDENCE)"
 
 verify:
-	$(PYTHON) -m noema.verifier --evidence $(EVIDENCE)
+	$(PYTHON) -m noema.cli verify --evidence "$(EVIDENCE)"
 
 release:
 	$(PYTHON) -m noema.release --output dist/
