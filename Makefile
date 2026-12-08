@@ -75,7 +75,7 @@ verify:
 	$(PYTHON) -m noema.cli verify --evidence "$(EVIDENCE)"
 
 release:
-	$(PYTHON) -m noema.release --output dist/
+	$(PYTHON) -m noema.release dist/
 
 clean:
 	rm -rf build/ dist/ *.egg-info .pytest_cache/
