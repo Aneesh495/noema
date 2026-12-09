@@ -10,6 +10,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Package sources without the training environment
+        run: |
+          make release
+          test -s dist/noema_release_v0.1.0.tar.gz
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: lean
