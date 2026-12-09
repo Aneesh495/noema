@@ -2,6 +2,7 @@ VENV ?= .venv
 PYTHON ?= $(VENV)/bin/python
 PIP ?= $(VENV)/bin/pip
 PYTEST ?= $(VENV)/bin/pytest
+RELEASE_PYTHON ?= python3
 RUN_ID ?= $(shell date +%Y%m%d_%H%M%S)
 EVIDENCE ?= evidence/$(RUN_ID)
 
@@ -74,8 +75,9 @@ acceptance:
 verify:
 	$(PYTHON) -m noema.cli verify --evidence "$(EVIDENCE)"
 
+# The source packager uses only the standard library; no training environment is needed.
 release:
-	$(PYTHON) -m noema.release dist/
+	$(RELEASE_PYTHON) src/noema/release.py dist/
 
 clean:
 	rm -rf build/ dist/ *.egg-info .pytest_cache/
