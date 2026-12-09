@@ -14,6 +14,15 @@ jobs:
         run: |
           make release
           test -s dist/noema_release_v0.1.0.tar.gz
+          archive="$PWD/dist/noema_release_v0.1.0.tar.gz"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          tar -xzf "$archive" -C "$work"
+          cd "$work"
+          test -s README.md
+          test -s lean/lakefile.lean
+          make release
+          cmp "$archive" dist/noema_release_v0.1.0.tar.gz
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: lean
