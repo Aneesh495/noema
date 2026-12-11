@@ -6,7 +6,6 @@ import re
 import sys
 import click
 from noema.doctor import run_diagnostics
-from noema.demo import run_demo
 
 
 @click.group()
@@ -25,6 +24,8 @@ def doctor():
 @main.command()
 def demo():
     """Execute bounded end-to-end trained-model demonstration."""
+    from noema.demo import run_demo
+
     sys.exit(run_demo())
 
 
