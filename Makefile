@@ -5,6 +5,9 @@ PYTEST ?= $(VENV)/bin/pytest
 RELEASE_PYTHON ?= python3
 RUN_ID ?= $(shell date +%Y%m%d_%H%M%S)
 EVIDENCE ?= evidence/$(RUN_ID)
+DATA_DIR ?= data
+NUM_TRAIN ?= 20000
+NUM_EVAL ?= 2000
 
 .PHONY: all bootstrap doctor build test data train evaluate ablate stress bench docs demo acceptance verify release trace audit-corpus test-model test-formal search check-proofs depth-study clean
 
@@ -31,7 +34,7 @@ test-formal:
 	$(PYTEST) tests/test_formal*.py -v
 
 data:
-	$(PYTHON) -m noema.corpus.generate --output data/
+	$(PYTHON) -m noema.cli data --output "$(DATA_DIR)" --num-train "$(NUM_TRAIN)" --num-eval "$(NUM_EVAL)"
 
 audit-corpus:
 	$(PYTHON) -m noema.corpus.audit --data data/
