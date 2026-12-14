@@ -31,8 +31,8 @@ def demo():
 
 @main.command()
 @click.option("--output", default="data", help="Output directory for generated datasets")
-@click.option("--num-train", default=20000, help="Number of training tasks")
-@click.option("--num-eval", default=2000, help="Number of held-out tasks")
+@click.option("--num-train", default=20000, type=click.IntRange(min=0), help="Number of training tasks")
+@click.option("--num-eval", default=2000, type=click.IntRange(min=0), help="Number of held-out tasks")
 def data(output, num_train, num_eval):
     """Generate controlled mathematical task datasets."""
     from pathlib import Path
