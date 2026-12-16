@@ -51,6 +51,13 @@ def package_release(output_dir: str = "dist") -> int:
     if not all((root / name).is_file() for name in ("pyproject.toml", "lean/lean-toolchain")):
         raise ValueError("run the release command from the Noema source root")
 
+    if (root / ".git").exists():
+        changes = subprocess.check_output([
+            "git", "-C", str(root), "status", "--porcelain", "--untracked-files=no",
+        ])
+        if changes:
+            raise ValueError("Noema source packaging requires clean tracked files")
+
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     archive = out / "noema_release_v0.1.0.tar.gz"
@@ -77,4 +84,8 @@ def package_release(output_dir: str = "dist") -> int:
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "dist"
-    sys.exit(package_release(output_dir=out))
+    try:
+        sys.exit(package_release(output_dir=out))
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"Noema release: {error}", file=sys.stderr)
+        sys.exit(2)
