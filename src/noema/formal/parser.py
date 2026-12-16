@@ -15,7 +15,7 @@ class GoalParser:
     @classmethod
     def parse_goals(cls, raw_output: str, prefix_mvar: str = "?m") -> list[ProofGoal]:
         text = raw_output.strip()
-        if not text or "no goals" in text.lower():
+        if not text or text.casefold().removesuffix(".") == "no goals":
             return []
 
         # Split multiple goals if present
