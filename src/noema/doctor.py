@@ -4,7 +4,8 @@ import sys
 import shutil
 import platform
 import subprocess
-from pathlib import Path
+
+TOOL_VERSION_TIMEOUT_S = 10
 
 
 def check_python() -> dict[str, str | bool]:
@@ -41,56 +42,36 @@ def check_torch() -> dict[str, str | bool]:
         }
 
 
-def check_lean() -> dict[str, str | bool]:
-    lean_path = shutil.which("lean")
-    if not lean_path:
+def _check_version_tool(executable: str, component: str) -> dict[str, str | bool]:
+    path = shutil.which(executable)
+    if not path:
         return {
-            "component": "Lean 4",
-            "version": "missing",
-            "status": "FAIL",
-            "details": "lean binary not found in PATH",
+            "component": component, "version": "missing", "status": "FAIL",
+            "details": f"{executable} binary not found in PATH",
         }
     try:
-        out = subprocess.check_output([lean_path, "--version"], text=True).strip()
+        out = subprocess.check_output(
+            [path, "--version"], text=True, timeout=TOOL_VERSION_TIMEOUT_S
+        ).strip()
+    except subprocess.TimeoutExpired:
         return {
-            "component": "Lean 4",
-            "version": out,
-            "status": "PASS",
-            "details": lean_path,
+            "component": component, "version": "timeout", "status": "FAIL",
+            "details": f"{executable} --version exceeded {TOOL_VERSION_TIMEOUT_S:g} seconds",
         }
-    except Exception as e:
+    except (OSError, subprocess.CalledProcessError) as exc:
         return {
-            "component": "Lean 4",
-            "version": "error",
-            "status": "FAIL",
-            "details": str(e),
+            "component": component, "version": "error", "status": "FAIL",
+            "details": str(exc),
         }
+    return {"component": component, "version": out, "status": "PASS", "details": path}
+
+
+def check_lean() -> dict[str, str | bool]:
+    return _check_version_tool("lean", "Lean 4")
 
 
 def check_lake() -> dict[str, str | bool]:
-    lake_path = shutil.which("lake")
-    if not lake_path:
-        return {
-            "component": "Lake",
-            "version": "missing",
-            "status": "FAIL",
-            "details": "lake binary not found in PATH",
-        }
-    try:
-        out = subprocess.check_output([lake_path, "--version"], text=True).strip()
-        return {
-            "component": "Lake",
-            "version": out,
-            "status": "PASS",
-            "details": lake_path,
-        }
-    except Exception as e:
-        return {
-            "component": "Lake",
-            "version": "error",
-            "status": "FAIL",
-            "details": str(e),
-        }
+    return _check_version_tool("lake", "Lake")
 
 
 def run_diagnostics() -> int:
