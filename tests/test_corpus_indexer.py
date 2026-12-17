@@ -58,3 +58,22 @@ def test_corpus_indexer_insert_and_query():
         using_nat_add_comm = indexer.find_theorems_using_premise("Nat.add_comm")
         assert "thm_add_comm" in using_nat_add_comm
         assert "thm_refl" not in using_nat_add_comm
+
+
+@pytest.mark.parametrize("replacement", [None, []])
+def test_reindex_without_a_proof_clears_only_that_theorems_trace(tmp_path, replacement):
+    indexer = CorpusIndexer(tmp_path / "proofs.db")
+    target = TheoremSpec(theorem_id="first", name="first", module="Example",
+                         statement="True", family="logic")
+    other = TheoremSpec(theorem_id="second", name="second", module="Example",
+                        statement="True", family="logic")
+    indexer.index_theorem(target, proof_steps=["rw [old_lemma]", "rfl"])
+    indexer.index_theorem(other, proof_steps=["rw [other_lemma]"])
+    assert indexer.find_theorems_using_premise("old_lemma") == ["first"]
+
+    indexer.index_theorem(target, proof_steps=replacement)
+    assert indexer.count_theorems() == 2
+    assert indexer.count_steps() == 1
+    assert [step.theorem_id for step in indexer.iter_trace_steps()] == ["second"]
+    assert indexer.find_theorems_using_premise("old_lemma") == []
+    assert indexer.find_theorems_using_premise("other_lemma") == ["second"]
