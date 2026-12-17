@@ -41,6 +41,13 @@ def check_torch() -> dict[str, str | bool]:
             "details": str(e),
         }
 
+    except (OSError, RuntimeError) as e:
+        return {
+            "component": "PyTorch",
+            "version": "unavailable",
+            "status": "FAIL",
+            "details": str(e),
+        }
 
 def _check_version_tool(executable: str, component: str) -> dict[str, str | bool]:
     path = shutil.which(executable)
