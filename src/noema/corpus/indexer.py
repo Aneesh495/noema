@@ -98,9 +98,9 @@ class CorpusIndexer:
                 ),
             )
 
-            # Insert trace steps if provided
+            # Replace the old trace even if the new theorem is unproved.
+            conn.execute("DELETE FROM trace_steps WHERE theorem_id = ?", (theorem.theorem_id,))
             if proof_steps:
-                conn.execute("DELETE FROM trace_steps WHERE theorem_id = ?", (theorem.theorem_id,))
                 step_rows = []
                 for idx, step_tactic in enumerate(proof_steps):
                     step_id = f"{theorem.theorem_id}_s{idx}"
