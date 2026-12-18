@@ -37,21 +37,26 @@ def data(output, num_train, num_eval):
     """Generate controlled mathematical task datasets."""
     from pathlib import Path
     from noema.corpus.synthetic import TaskGenerator
-    import json
-    
+
     out_dir = Path(output)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    click.echo(f"Generating {num_train} train and {num_eval} eval tasks...")
-    gen = TaskGenerator(seed=42)
-    train_tasks, eval_tasks = gen.generate_corpus(num_train=num_train, num_eval=num_eval)
-    
-    with open(out_dir / "train_controlled.jsonl", "w") as f:
-        for t in train_tasks:
-            f.write(t.model_dump_json() + "\n")
-            
-    with open(out_dir / "eval_controlled.jsonl", "w") as f:
-        for t in eval_tasks:
-            f.write(t.model_dump_json() + "\n")
+    train_path = out_dir / "train_controlled.jsonl"
+    eval_path = out_dir / "eval_controlled.jsonl"
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        # Check both destinations before opening either existing corpus for writing.
+        for path in (train_path, eval_path):
+            if path.exists() and not path.is_file():
+                raise click.ClickException(f"Expected a regular file at {path}")
+
+        click.echo(f"Generating {num_train} train and {num_eval} eval tasks...")
+        gen = TaskGenerator(seed=42)
+        train_tasks, eval_tasks = gen.generate_corpus(num_train=num_train, num_eval=num_eval)
+        for path, tasks in ((train_path, train_tasks), (eval_path, eval_tasks)):
+            with path.open("w", encoding="utf-8") as output_file:
+                for task in tasks:
+                    output_file.write(task.model_dump_json() + "\n")
+    except OSError as exc:
+        raise click.ClickException(f"Cannot write corpus: {exc}") from exc
 
     click.echo(f"Dataset saved to {out_dir}/")
 
