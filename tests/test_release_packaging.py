@@ -45,3 +45,34 @@ class ReleasePackagingTests(unittest.TestCase):
             self.assertNotEqual(dirty.returncode, 0)
             self.assertIn("clean tracked files", dirty.stderr)
             self.assertEqual(archive.read_bytes(), previous)
+
+    def test_release_ignores_repository_paths_inherited_from_another_git_command(self):
+        import tarfile
+
+        with TemporaryDirectory() as temp:
+            parent = Path(temp)
+            root = parent / "noema"
+            other = parent / "other"
+            env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+            for path in (root, other):
+                path.mkdir()
+                (path / "lean").mkdir()
+                (path / "lean/lean-toolchain").write_text("lean-fixture\n")
+                (path / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
+                if path == root:
+                    (path / "README.md").write_text("Noema archive marker\n")
+                for args in (("init", "-q"), ("add", "."), (
+                    "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Source fixture",
+                )):
+                    subprocess.run(["git", *args], cwd=path, env=env, check=True,
+                                   capture_output=True, text=True, timeout=10)
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT)], cwd=root,
+                env={**env, "GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(other)},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with tarfile.open(root / "dist/noema_release_v0.1.0.tar.gz", "r:gz") as tar:
+                self.assertIn("README.md", tar.getnames())
+                self.assertEqual(tar.extractfile("README.md").read(), b"Noema archive marker\n")

@@ -23,6 +23,16 @@ ROOT_FILES = (
 )
 
 
+def git_output(root: Path, *args: str) -> bytes:
+    # Hooks may export the caller's repository, work tree, and index paths.
+    # Both release checks should observe only the source root given here.
+    local_vars = subprocess.check_output(
+        ["git", "rev-parse", "--local-env-vars"], text=True,
+    ).splitlines()
+    env = {key: value for key, value in os.environ.items() if key not in local_vars}
+    return subprocess.check_output(["git", "-C", str(root), *args], env=env)
+
+
 def source_files(root: Path) -> list[Path]:
     files = {root / name for name in ROOT_FILES}
     for folder, suffixes in SOURCE_TYPES.items():
@@ -36,7 +46,7 @@ def source_files(root: Path) -> list[Path]:
                 if not name.startswith(".") and Path(name).suffix in suffixes
             )
     if (root / ".git").exists():
-        tracked = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z"])
+        tracked = git_output(root, "ls-files", "-z")
         files.intersection_update(root / os.fsdecode(name) for name in tracked.split(b"\0") if name)
     return sorted(
         path for path in files
@@ -52,9 +62,7 @@ def package_release(output_dir: str = "dist") -> int:
         raise ValueError("run the release command from the Noema source root")
 
     if (root / ".git").exists():
-        changes = subprocess.check_output([
-            "git", "-C", str(root), "status", "--porcelain", "--untracked-files=no",
-        ])
+        changes = git_output(root, "status", "--porcelain", "--untracked-files=no")
         if changes:
             raise ValueError("Noema source packaging requires clean tracked files")
 
