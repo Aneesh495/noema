@@ -66,10 +66,15 @@ def package_release(output_dir: str = "dist") -> int:
         if changes:
             raise ValueError("Noema source packaging requires clean tracked files")
 
+    files = source_files(root)
+    missing = sorted(name for name in ("README.md", "pyproject.toml", "lean/lean-toolchain")
+                     if root / name not in files)
+    if missing:
+        raise ValueError(f"missing required source files: {', '.join(missing)}")
+
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     archive = out / "noema_release_v0.1.0.tar.gz"
-    files = source_files(root)
     temporary: Path | None = None
     try:
         with NamedTemporaryFile(dir=out, delete=False) as raw:
