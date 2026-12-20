@@ -12,6 +12,21 @@ SCRIPT = Path(__file__).resolve().parents[1] / "src/noema/release.py"
 
 
 class ReleasePackagingTests(unittest.TestCase):
+    def test_release_rejects_missing_required_readme_without_overwriting(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "lean").mkdir()
+            (root / "lean/lean-toolchain").write_text("lean-fixture")
+            (root / "pyproject.toml").write_text("[project]\nreadme = 'README.md'\n")
+            (root / "dist").mkdir()
+            archive = root / "dist/noema_release_v0.1.0.tar.gz"
+            archive.write_bytes(b"earlier archive")
+            result = subprocess.run([sys.executable, str(SCRIPT)], cwd=root,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("required source files: README.md", result.stderr)
+            self.assertEqual(archive.read_bytes(), b"earlier archive")
+
     def test_refuses_dirty_checkout_without_replacing_previous_archive(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
