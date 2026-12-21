@@ -15,6 +15,7 @@ class ReleasePackagingTests(unittest.TestCase):
     def test_release_rejects_missing_required_readme_without_overwriting(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
+            (root / "LICENSE").write_text("fixture license\n")
             (root / "lean").mkdir()
             (root / "lean/lean-toolchain").write_text("lean-fixture")
             (root / "lean/lakefile.lean").write_text("import Lake\n")
@@ -31,6 +32,7 @@ class ReleasePackagingTests(unittest.TestCase):
     def test_release_rejects_source_without_lean_build_definition(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
+            (root / "LICENSE").write_text("fixture license\n")
             (root / "lean").mkdir()
             (root / "lean/lean-toolchain").write_text("lean-fixture")
             (root / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
@@ -44,9 +46,28 @@ class ReleasePackagingTests(unittest.TestCase):
             self.assertIn("required source files: lean/lakefile.lean", result.stderr)
             self.assertEqual(archive.read_bytes(), b"earlier archive")
 
+    def test_release_rejects_missing_license_without_overwriting(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "lean").mkdir()
+            (root / "lean/lean-toolchain").write_text("lean-fixture")
+            (root / "lean/lakefile.lean").write_text("import Lake\n")
+            (root / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
+            (root / "README.md").write_text("Fixture\n")
+            (root / "dist").mkdir()
+            archive = root / "dist/noema_release_v0.1.0.tar.gz"
+            archive.write_bytes(b"earlier archive")
+            result = subprocess.run([sys.executable, str(SCRIPT)], cwd=root,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("required source files:", result.stderr)
+            self.assertIn("LICENSE", result.stderr)
+            self.assertEqual(archive.read_bytes(), b"earlier archive")
+
     def test_refuses_dirty_checkout_without_replacing_previous_archive(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
+            (root / "LICENSE").write_text("fixture license\n")
             (root / "lean").mkdir()
             (root / "lean/lean-toolchain").write_text("lean-fixture\n")
             (root / "lean/lakefile.lean").write_text("import Lake\n")
@@ -94,6 +115,7 @@ class ReleasePackagingTests(unittest.TestCase):
                 (path / "lean/lakefile.lean").write_text("import Lake\n")
                 (path / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
                 if path == root:
+                    (path / "LICENSE").write_text("fixture license\n")
                     (path / "README.md").write_text("Noema archive marker\n")
                 for args in (("init", "-q"), ("add", "."), (
                     "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
@@ -109,4 +131,5 @@ class ReleasePackagingTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             with tarfile.open(root / "dist/noema_release_v0.1.0.tar.gz", "r:gz") as tar:
                 self.assertIn("README.md", tar.getnames())
+                self.assertEqual(tar.extractfile("LICENSE").read(), b"fixture license\n")
                 self.assertEqual(tar.extractfile("README.md").read(), b"Noema archive marker\n")
