@@ -67,7 +67,7 @@ def package_release(output_dir: str = "dist") -> int:
             raise ValueError("Noema source packaging requires clean tracked files")
 
     files = source_files(root)
-    missing = sorted(name for name in ("README.md", "pyproject.toml", "lean/lean-toolchain")
+    missing = sorted(name for name in ("README.md", "pyproject.toml", "lean/lakefile.lean", "lean/lean-toolchain")
                      if root / name not in files)
     if missing:
         raise ValueError(f"missing required source files: {', '.join(missing)}")
