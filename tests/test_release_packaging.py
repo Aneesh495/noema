@@ -17,6 +17,7 @@ class ReleasePackagingTests(unittest.TestCase):
             root = Path(temp)
             (root / "lean").mkdir()
             (root / "lean/lean-toolchain").write_text("lean-fixture")
+            (root / "lean/lakefile.lean").write_text("import Lake\n")
             (root / "pyproject.toml").write_text("[project]\nreadme = 'README.md'\n")
             (root / "dist").mkdir()
             archive = root / "dist/noema_release_v0.1.0.tar.gz"
@@ -27,11 +28,28 @@ class ReleasePackagingTests(unittest.TestCase):
             self.assertIn("required source files: README.md", result.stderr)
             self.assertEqual(archive.read_bytes(), b"earlier archive")
 
+    def test_release_rejects_source_without_lean_build_definition(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "lean").mkdir()
+            (root / "lean/lean-toolchain").write_text("lean-fixture")
+            (root / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
+            (root / "README.md").write_text("Fixture")
+            (root / "dist").mkdir()
+            archive = root / "dist/noema_release_v0.1.0.tar.gz"
+            archive.write_bytes(b"earlier archive")
+            result = subprocess.run([sys.executable, str(SCRIPT)], cwd=root,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("required source files: lean/lakefile.lean", result.stderr)
+            self.assertEqual(archive.read_bytes(), b"earlier archive")
+
     def test_refuses_dirty_checkout_without_replacing_previous_archive(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "lean").mkdir()
             (root / "lean/lean-toolchain").write_text("lean-fixture\n")
+            (root / "lean/lakefile.lean").write_text("import Lake\n")
             (root / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
             readme = root / "README.md"
             readme.write_text("committed contents\n")
@@ -73,6 +91,7 @@ class ReleasePackagingTests(unittest.TestCase):
                 path.mkdir()
                 (path / "lean").mkdir()
                 (path / "lean/lean-toolchain").write_text("lean-fixture\n")
+                (path / "lean/lakefile.lean").write_text("import Lake\n")
                 (path / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
                 if path == root:
                     (path / "README.md").write_text("Noema archive marker\n")
