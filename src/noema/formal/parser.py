@@ -10,7 +10,7 @@ class GoalParser:
     """Parses raw Lean 4 goal state output into structured ProofGoal and ProofState objects."""
 
     _MVAR_PATTERN = re.compile(r"\?m\.\d+")
-    _GOAL_SEP = re.compile(r"(?:^|\n)(?:case\s+[^\n]+|\d+\s+goals?|goal\s+\d+:)", re.MULTILINE)
+    _GOAL_HEADER = re.compile(r"^\d+\s+goals?\s*\n")
 
     @classmethod
     def parse_goals(cls, raw_output: str, prefix_mvar: str = "?m") -> list[ProofGoal]:
@@ -18,20 +18,34 @@ class GoalParser:
         if not text or text.casefold().removesuffix(".") == "no goals":
             return []
 
-        # Split multiple goals if present
-        sections = []
-        lines = text.splitlines()
-        current_chunk: list[str] = []
+        # Lean may prefix its pretty-printed goals with a count. It is
+        # metadata, not a goal. Retain the previous fallback for header-only
+        # or otherwise unrecognized output rather than claiming success.
+        body = cls._GOAL_HEADER.sub("", text)
+        sections: list[str] = []
+        current: list[str] = []
+        has_target = False
 
-        for line in lines:
-            if line.startswith("case ") and current_chunk:
-                sections.append("\n".join(current_chunk))
-                current_chunk = [line]
-            else:
-                current_chunk.append(line)
-        if current_chunk:
-            sections.append("\n".join(current_chunk))
-
+        # Anonymous goals are separated by blank lines; a multiline target
+        # may also have blank lines, so split only when the next block has
+        # its own turnstile. Named goals are explicit boundaries.
+        for block in re.split(r"\n[ \t]*\n+", body):
+            if not block.strip():
+                continue
+            lines = block.splitlines()
+            if has_target and any(line.strip().startswith("⊢ ") for line in lines):
+                sections.append("\n".join(current))
+                current = []
+                has_target = False
+            for line in lines:
+                if line.startswith("case ") and current:
+                    sections.append("\n".join(current))
+                    current = []
+                    has_target = False
+                current.append(line)
+                has_target |= line.strip().startswith("⊢ ")
+        if current:
+            sections.append("\n".join(current))
         if not sections:
             sections = [text]
 
@@ -63,7 +77,8 @@ class GoalParser:
                 in_target = True
                 target_lines.append(line_str[2:].strip())
             elif in_target:
-                target_lines.append(line_str)
+                if line_str:
+                    target_lines.append(line_str)
             else:
                 # Local hypothesis line: name : type or name : type := val
                 if ":" in line_str:
