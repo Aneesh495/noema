@@ -18,15 +18,24 @@ class MerkleInclusionProof:
     expected_root: str
 
     def verify(self) -> bool:
-        """Verify that hashing along the audit path matches the expected root."""
+        """Verify both the root and the index encoded by the path directions."""
+        index = self.leaf_index
+        if type(index) is not int or index < 0:
+            return False
         current = self.leaf_hash
         for direction, sibling in self.audit_path:
+            expected_direction = "left" if index % 2 else "right"
+            if direction != expected_direction:
+                return False
             if direction == "left":
                 combined = sibling + current
             else:
                 combined = current + sibling
             current = hashlib.sha256(combined.encode("utf-8")).hexdigest()
-        return current == self.expected_root
+            index //= 2
+        # The path encodes the position within its depth, not the original
+        # unpadded leaf count. Any unconsumed index bits are inconsistent.
+        return index == 0 and current == self.expected_root
 
 
 class MerkleAuditTree:
