@@ -65,11 +65,14 @@ def _check_version_tool(executable: str, component: str) -> dict[str, str | bool
             "component": component, "version": "timeout", "status": "FAIL",
             "details": f"{executable} --version exceeded {TOOL_VERSION_TIMEOUT_S:g} seconds",
         }
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, subprocess.CalledProcessError, UnicodeError) as exc:
         return {
             "component": component, "version": "error", "status": "FAIL",
             "details": str(exc),
         }
+    if not out:
+        return {"component": component, "version": "empty", "status": "FAIL",
+                "details": f"{executable} --version returned no version"}
     return {"component": component, "version": out, "status": "PASS", "details": path}
 
 
