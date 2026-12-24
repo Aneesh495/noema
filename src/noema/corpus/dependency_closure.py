@@ -14,6 +14,13 @@ class DependencyGraph:
         self.graph = nx.DiGraph()
 
     def add_declaration(self, name: str, dependencies: list[str], module: str = "") -> None:
+        # An edge name -> dep closes a cycle exactly when dep already reaches name.
+        # Validate every edge before touching either nodes or module metadata.
+        for dep in dependencies:
+            if dep == name or (
+                dep in self.graph and name in self.graph and nx.has_path(self.graph, dep, name)
+            ):
+                raise ValueError(f"declaration dependency cycle: {name} -> {dep}")
         self.graph.add_node(name, module=module)
         for dep in dependencies:
             self.graph.add_edge(name, dep)
