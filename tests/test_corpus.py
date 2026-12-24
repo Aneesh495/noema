@@ -94,3 +94,17 @@ def test_dependency_graph_closure():
     clean, leaked = dg.verify_no_downstream_leakage("C", ["D", "E"])
     assert clean
     assert len(leaked) == 0
+
+
+def test_dependency_graph_rejects_cycles_without_mutation():
+    graph = DependencyGraph()
+    graph.add_declaration("A", ["B"], "moduleA")
+    graph.add_declaration("B", ["C"], "moduleB")
+    before = set(graph.graph.edges)
+    with pytest.raises(ValueError, match="cycle"):
+        graph.add_declaration("C", ["A"], "moduleC")
+    assert set(graph.graph.edges) == before
+    assert graph.get_transitive_dependencies("C") == set()
+    with pytest.raises(ValueError, match="cycle"):
+        graph.add_declaration("Self", ["Self"])
+    assert "Self" not in graph.graph
