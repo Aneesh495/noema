@@ -68,3 +68,20 @@ def test_merkle_tree_incremental_append():
 
     proof1 = tree.generate_proof(1)
     assert proof1.verify()
+
+
+def test_merkle_rejects_noncanonical_hashes_and_ambiguous_concatenations():
+    import hashlib
+    root = hashlib.sha256(b"abc").hexdigest()
+    for leaf, sibling in [("ab", "c"), ("a", "bc"), ("g" * 64, "0" * 64),
+                          ("A" * 64, "0" * 64)]:
+        forged = MerkleInclusionProof(leaf, 0, (("right", sibling),), root)
+        assert not forged.verify()
+        with pytest.raises(ValueError, match="SHA-256"):
+            MerkleAuditTree([leaf, sibling])
+    assert not MerkleInclusionProof("not-a-hash", 0, (), "not-a-hash").verify()
+    valid = MerkleAuditTree(["0" * 64, "1" * 64])
+    assert valid.generate_proof(0).verify()
+    for index in (True, 0.0):
+        with pytest.raises(IndexError):
+            valid.generate_proof(index)
