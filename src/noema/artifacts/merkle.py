@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Sequence
 from noema.contracts.certificates import ProofCertificate
+
+
+def _digest(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
 @dataclass(frozen=True)
@@ -20,12 +25,12 @@ class MerkleInclusionProof:
     def verify(self) -> bool:
         """Verify both the root and the index encoded by the path directions."""
         index = self.leaf_index
-        if type(index) is not int or index < 0:
+        if type(index) is not int or index < 0 or not _digest(self.leaf_hash) or not _digest(self.expected_root):
             return False
         current = self.leaf_hash
         for direction, sibling in self.audit_path:
             expected_direction = "left" if index % 2 else "right"
-            if direction != expected_direction:
+            if direction != expected_direction or not _digest(sibling):
                 return False
             if direction == "left":
                 combined = sibling + current
@@ -43,6 +48,8 @@ class MerkleAuditTree:
 
     def __init__(self, leaf_hashes: Sequence[str] | None = None):
         self.leaves: list[str] = list(leaf_hashes) if leaf_hashes else []
+        if any(not _digest(leaf) for leaf in self.leaves):
+            raise ValueError("Merkle leaves must be canonical SHA-256 hex digests")
         self.levels: list[list[str]] = []
         if self.leaves:
             self._build_tree()
@@ -98,7 +105,7 @@ class MerkleAuditTree:
 
     def generate_proof(self, leaf_index: int) -> MerkleInclusionProof:
         """Generate an audit path of sibling hashes for the specified leaf index."""
-        if not (0 <= leaf_index < len(self.leaves)):
+        if type(leaf_index) is not int or not (0 <= leaf_index < len(self.leaves)):
             raise IndexError(f"Leaf index {leaf_index} out of bounds")
 
         audit_path: list[tuple[str, str]] = []
