@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import math
 import torch
 import torch.nn as nn
 from dataclasses import dataclass
 from typing import Sequence
+from noema.conformal_rank import bounded_conformal_threshold
 
 
 @dataclass(frozen=True)
@@ -103,22 +103,23 @@ class ConformalTacticPredictor:
         """Compute non-conformity quantile on calibration set."""
         n = val_probs.shape[0]
         # Non-conformity score: 1.0 - true_class_probability
-        true_probs = val_probs[torch.arange(n), val_targets]
+        true_probs = val_probs[torch.arange(n, device=val_probs.device), val_targets]
         scores = 1.0 - true_probs
 
-        # Finite-sample adjusted quantile: ceil((n + 1) * (1 - alpha)) / n
-        q_level = min(1.0, math.ceil((n + 1) * (1.0 - self.alpha)) / n)
-        self.quantile_threshold = float(torch.quantile(scores, q_level, interpolation="higher").item())
+        # Exact order statistic, with full bounded support when the requested
+        # rank is beyond the calibration sample.
+        self.quantile_threshold = bounded_conformal_threshold(
+            scores.detach().cpu().tolist(), self.alpha
+        )
         return self.quantile_threshold
 
     def predict_set(self, test_probs: torch.Tensor) -> list[list[int]]:
         """Generate prediction sets for candidate tactic choices ensuring coverage guarantee."""
         sets: list[list[int]] = []
         # Score for any class k is 1.0 - p_k <= threshold  <=>  p_k >= 1.0 - threshold
-        min_p = max(0.0, 1.0 - self.quantile_threshold)
 
         for i in range(test_probs.shape[0]):
-            cands = torch.nonzero(test_probs[i] >= min_p).squeeze(-1).tolist()
+            cands = torch.nonzero(1.0 - test_probs[i] <= self.quantile_threshold).squeeze(-1).tolist()
             if isinstance(cands, int):
                 cands = [cands]
             elif not cands:

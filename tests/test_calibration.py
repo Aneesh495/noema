@@ -64,3 +64,15 @@ def test_conformal_prediction_coverage():
     empirical_coverage = covered / 200.0
     # Expected around 90% (allow standard binomial sampling margin)
     assert empirical_coverage >= 0.80
+
+
+def test_unsupported_rank_keeps_all_tactics_and_supported_rank_is_exact():
+    calibrator = ConformalTacticPredictor(alpha=.05)
+    scores = torch.tensor([[.9,.1]]*4,dtype=torch.float64)
+    assert calibrator.calibrate(scores,torch.zeros(4,dtype=torch.long)) == 1.0
+    assert calibrator.predict_set(torch.tensor([[1.,0.]])) == [[0,1]]
+    calibrator = ConformalTacticPredictor(alpha=.2)
+    p = torch.arange(1,10,dtype=torch.float64)/10
+    cal = torch.stack((1-p,p),dim=1)
+    threshold=calibrator.calibrate(cal,torch.zeros(9,dtype=torch.long))
+    assert threshold == pytest.approx(.8)
