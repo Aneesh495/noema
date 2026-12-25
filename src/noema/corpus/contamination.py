@@ -33,8 +33,12 @@ class ContaminationAuditor:
 
         # 3. Target namespace collision if target belongs to an evaluation suite
         if "eval" in target_theorem.theorem_id or "heldout" in target_theorem.theorem_id:
-            for p in env_spec.eligible_premises:
-                if p.startswith(target_theorem.module):
+            target_module = target_theorem.module
+            for p, declaration in env_spec.eligible_premises.items():
+                prefix = f"{target_module}."
+                if target_module and (p == target_module or p.startswith(prefix)
+                                      or declaration.module == target_module
+                                      or declaration.module.startswith(prefix)):
                     violations.append(f"Premise '{p}' from evaluation module '{target_theorem.module}' in environment")
 
         return (len(violations) == 0, violations)
