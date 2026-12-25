@@ -48,9 +48,11 @@ class ContaminationAuditor:
         """Audit train and evaluation splits for duplicate statements, alias collisions, and ID leaks."""
         train_statements = {t.statement_hash(): t.theorem_id for t in train_tasks}
         train_names = {t.name for t in train_tasks}
+        train_ids = {t.theorem_id for t in train_tasks}
         
         statement_collisions = 0
         name_collisions = 0
+        id_collisions = 0
 
         for et in eval_tasks:
             shash = et.statement_hash()
@@ -58,15 +60,18 @@ class ContaminationAuditor:
                 statement_collisions += 1
             if et.name in train_names:
                 name_collisions += 1
+            if et.theorem_id in train_ids:
+                id_collisions += 1
 
         stats = {
             "num_train": len(train_tasks),
             "num_eval": len(eval_tasks),
             "statement_collisions": statement_collisions,
             "name_collisions": name_collisions,
+            "id_collisions": id_collisions,
         }
         
-        is_clean = (statement_collisions == 0 and name_collisions == 0)
+        is_clean = (statement_collisions == 0 and name_collisions == 0 and id_collisions == 0)
         return is_clean, stats
 
     @classmethod
