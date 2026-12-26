@@ -264,8 +264,7 @@ theorem partitionCarryPreservesWeight (leftParts rightParts : List Nat) (a : Nat
   induction leftParts with
   | nil => simp [partitionWeight, Nat.add_assoc]
   | cons x xs ih =>
-    simp only [List.cons_append, partitionWeight]
-    rw [ih]
+    exact congrArg (fun weight => x + weight) ih
 
 /-- Each elementary carry removes exactly one part. -/
 theorem partitionCarryReducesLength (leftParts rightParts : List Nat) (a : Nat) :
