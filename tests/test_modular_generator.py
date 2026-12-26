@@ -74,3 +74,44 @@ def test_lean_verification_of_modular_theorems(lean_env):
     spec_gcd, tactics_gcd = gen.generate_gcd_commutativity(idx=99)
     cert_gcd, audit_gcd = checker.verify_proof(spec_gcd, "\n".join(tactics_gcd))
     assert audit_gcd.is_valid, f"Lean gcd failed: {cert_gcd.kernel_diagnostics}"
+
+
+def test_finite_residue_certificate_matches_independent_small_scan():
+    from itertools import product
+    from math import prod
+    gen = ModularTheoremGenerator()
+    domain = [(r, m) for m in range(1, 7) for r in range(m)]
+    for eq in product(domain, repeat=2):
+        spec, tactics = gen.generate_finite_residue_certificate(eq)
+        expected = [x for x in range(prod(m for _, m in eq))
+                    if all(x % m == r % m for r, m in eq)]
+        assert spec.statement.endswith(" = " + str(expected))
+        assert tactics == ["decide"]
+        if expected:
+            period = int(spec.parameters["period"])
+            assert expected == list(range(expected[0], int(spec.parameters["bound"]), period))
+        else:
+            assert spec.parameters["period"] == "inconsistent"
+    with pytest.raises(ValueError):
+        gen.generate_finite_residue_certificate([(0, 0)])
+    with pytest.raises(ValueError):
+        gen.generate_finite_residue_certificate([(0, 8)] * 3)
+
+
+def test_finite_residue_certificate_native_kernel_and_false_control(lean_env):
+    gen = ModularTheoremGenerator()
+    checker = IndependentChecker(env_spec=lean_env)
+    for i, (eq, expected) in enumerate((
+        ([(1, 4), (3, 6)], "[9, 21]"),
+        ([(0, 4), (1, 6)], "[]"),
+        ([(-3, 4), (7, 1)], "[1]"),
+    )):
+        spec, tactics = gen.generate_finite_residue_certificate(eq, idx=i)
+        assert spec.statement.endswith(" = " + expected)
+        cert, audit = checker.verify_proof(spec, "\n".join(tactics))
+        assert audit.is_valid, cert.kernel_diagnostics
+    spec, tactics = gen.generate_finite_residue_certificate([(1, 4), (3, 6)], idx=99)
+    wrong = spec.model_copy(update={"statement": spec.statement.replace(" = [9, 21]", " = [9]")})
+    cert, audit = checker.verify_proof(wrong, "\n".join(tactics))
+    assert not audit.is_valid
+    assert "Lean compilation failed" in cert.kernel_diagnostics
