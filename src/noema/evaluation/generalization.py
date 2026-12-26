@@ -59,9 +59,14 @@ class ProofHorizonExtrapolator:
     ):
         self.checker = checker
         self.eval_depths = list(eval_depths)
+        if (not self.eval_depths or any(type(d) is not int or d <= 0 for d in self.eval_depths)
+                or len(set(self.eval_depths)) != len(self.eval_depths)):
+            raise ValueError("Expected distinct positive integer proof horizons")
 
     def generate_depth_chain_theorem(self, depth: int, idx: int = 0) -> tuple[TheoremSpec, list[str]]:
-        """Synthesize an implication transitivity chain of exact depth."""
+        """Synthesize an implication transitivity chain of positive exact depth."""
+        if type(depth) is not int or depth <= 0:
+            raise ValueError("Proof depth must be a positive integer")
         props = [f"P{i}" for i in range(depth + 1)]
         prop_decls = " ".join(props)
         hyps = [f"({props[i]} → {props[i+1]})" for i in range(depth)]
@@ -93,6 +98,8 @@ class ProofHorizonExtrapolator:
         problems_per_depth: int = 5,
     ) -> list[HorizonEvaluationPoint]:
         """Evaluate prover success rate and search iterations across proof depths."""
+        if type(problems_per_depth) is not int or problems_per_depth <= 0:
+            raise ValueError("Problems per depth must be a positive integer")
         points: list[HorizonEvaluationPoint] = []
 
         for d in self.eval_depths:
@@ -108,9 +115,9 @@ class ProofHorizonExtrapolator:
                 total_iters += iters
                 total_time += wall_time
 
-            pass_1 = solved_count / max(1, problems_per_depth)
-            mean_iter = total_iters / max(1, problems_per_depth)
-            mean_time = total_time / max(1, problems_per_depth)
+            pass_1 = solved_count / problems_per_depth
+            mean_iter = total_iters / problems_per_depth
+            mean_time = total_time / problems_per_depth
 
             points.append(
                 HorizonEvaluationPoint(
@@ -161,11 +168,13 @@ class CombinatorialTransferEvaluator:
         name: str = "DomainTransfer",
     ) -> GeneralizationReport:
         """Execute in-domain and out-of-domain evaluation and calculate transfer gap."""
+        if not self.in_theorems or not self.ood_theorems:
+            raise ValueError("Both transfer evaluation domains require nonempty theorem sets")
         in_solved = sum(1 for t in self.in_theorems if prover_fn(t))
-        in_pass = in_solved / max(1, len(self.in_theorems))
+        in_pass = in_solved / len(self.in_theorems)
 
         ood_solved = sum(1 for t in self.ood_theorems if prover_fn(t))
-        ood_pass = ood_solved / max(1, len(self.ood_theorems))
+        ood_pass = ood_solved / len(self.ood_theorems)
 
         gap = max(0.0, in_pass - ood_pass)
 
