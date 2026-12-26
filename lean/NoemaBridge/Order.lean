@@ -109,4 +109,30 @@ theorem antichain_reindex {α ι κ : Type} (P : PartialOrder α)
   intro h
   exact hij (hf i j h)
 
+/-- Count the tail elements smaller than the head in a finite labeled list. -/
+def smallerCount (a : Nat) : List Nat → Nat
+  | [] => 0
+  | b :: tail => (if b < a then 1 else 0) + smallerCount a tail
+
+/-- Exact finite inversion count; no independence assumption on pairs. -/
+def inversionCount : List Nat → Nat
+  | [] => 0
+  | a :: tail => smallerCount a tail + inversionCount tail
+
+/-- Swapping two adjacent increasing head labels adds exactly one inversion.
+    All cross-tail comparisons are unchanged, even if the tail has duplicates. -/
+theorem increasingHeadSwap (a b : Nat) (tail : List Nat) (h : a < b) :
+    inversionCount (b :: a :: tail) = inversionCount (a :: b :: tail) + 1 := by
+  have hn : ¬ b < a := Nat.not_lt_of_ge (Nat.le_of_lt h)
+  simp only [inversionCount, smallerCount, if_pos h, if_neg hn, Nat.zero_add]
+  omega
+
+/-- The operation reverses parity, so an oriented basis changes sign. -/
+theorem increasingHeadSwapParity (a b : Nat) (tail : List Nat) (h : a < b) :
+    inversionCount (b :: a :: tail) % 2 ≠ inversionCount (a :: b :: tail) % 2 := by
+  rw [increasingHeadSwap a b tail h]
+  omega
+
+theorem inversionExample : inversionCount [3, 0, 2, 1] = 4 := by decide
+
 end NoemaBridge.Order
