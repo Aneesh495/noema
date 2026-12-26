@@ -138,4 +138,44 @@ theorem triangleCofactors (ab ac bc : Bool) :
 theorem triangleCompleteCount : triangleTreeCount true true true = 3 := by decide
 theorem triangleDisconnectedCount : triangleTreeCount true false false = 0 := by decide
 
+/-- Exact integer numerator of population covariance. The denominator is
+    the square of the finite list length; the empty list has numerator zero
+    but no defined population covariance. -/
+def finiteCovarianceNumerator (rows : List (Int × Int)) : Int :=
+  let n := Int.ofNat rows.length
+  let sx := rows.foldl (fun acc x => acc + x.1) 0
+  let sy := rows.foldl (fun acc x => acc + x.2) 0
+  let sxy := rows.foldl (fun acc x => acc + x.1 * x.2) 0
+  n * sxy - sx * sy
+
+/-- Labelled four-bit control, with every one of the sixteen assignments.
+    Conditioning filters by the exact total instead of independent draws. -/
+def fourBitAssignments : List (Bool × Bool × Bool × Bool) :=
+  [false, true].flatMap fun a =>
+    [false, true].flatMap fun b =>
+      [false, true].flatMap fun c =>
+        [false, true].map fun d => (a,b,c,d)
+
+def overlappingPairRows (rows : List (Bool × Bool × Bool × Bool)) : List (Int × Int) :=
+  rows.map fun (a,b,c,d) =>
+    (boolEdge a + boolEdge b + boolEdge c, boolEdge b + boolEdge c + boolEdge d)
+
+def fixedFourRows (k : Int) : List (Bool × Bool × Bool × Bool) :=
+  fourBitAssignments.filter fun (a,b,c,d) =>
+    boolEdge a + boolEdge b + boolEdge c + boolEdge d == k
+
+/-- A concrete checked reversal: the two sets overlap in two labels, but
+    conditional covariance is negative (-3/36) rather than positive (128/256).
+    This is a finite four-label theorem, not a formal general sampling law. -/
+theorem fixedTwoOverlapReversesCovariance :
+    fourBitAssignments.length = 16 ∧
+    (fixedFourRows 2).length = 6 ∧
+    finiteCovarianceNumerator (overlappingPairRows fourBitAssignments) = 128 ∧
+    finiteCovarianceNumerator (overlappingPairRows (fixedFourRows 2)) = -3 := by decide
+
+theorem fixedEndpointMomentsDegenerate :
+    finiteCovarianceNumerator (overlappingPairRows (fixedFourRows 0)) = 0 ∧
+    finiteCovarianceNumerator (overlappingPairRows (fixedFourRows 4)) = 0 := by decide
+
+
 end NoemaBridge.Algebra
