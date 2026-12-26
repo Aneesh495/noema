@@ -251,4 +251,35 @@ theorem fourMomentFiveRootOmittedIdentity :
     finitePowerSum fourMomentFiveRootB 5 - finitePowerSum fourMomentFiveRootA 5 =
       (5 : Int) * (2520 - (-2520)) := by decide
 
+/-- Sum of nonnegative finite parts, independent of enumeration order. -/
+def partitionWeight : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + partitionWeight xs
+
+/-- An elementary binary carry preserves weight in any list context.
+    This is a universal local invariant, not a proof of the whole bijection. -/
+theorem partitionCarryPreservesWeight (leftParts rightParts : List Nat) (a : Nat) :
+    partitionWeight (leftParts ++ (a :: a :: rightParts)) =
+      partitionWeight (leftParts ++ ((a + a) :: rightParts)) := by
+  induction leftParts with
+  | nil => simp [partitionWeight, Nat.add_assoc]
+  | cons x xs ih =>
+    exact congrArg (fun weight => x + weight) ih
+
+/-- Each elementary carry removes exactly one part. -/
+theorem partitionCarryReducesLength (leftParts rightParts : List Nat) (a : Nat) :
+    (leftParts ++ (a :: a :: rightParts)).length =
+      (leftParts ++ ((a + a) :: rightParts)).length + 1 := by
+  induction leftParts with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.cons_append, List.length_cons]
+    rw [ih]
+
+/-- Largest observed carry reduction at weights up through 35: 34 ones
+    can be represented by two distinct parts (2 and 32). -/
+theorem partitionThirtyFourExample :
+    partitionWeight (List.replicate 34 1) = partitionWeight [2,32] ∧
+    (List.replicate 34 (1 : Nat)).length = [2,32].length + 32 := by decide
+
 end NoemaBridge.Algebra
