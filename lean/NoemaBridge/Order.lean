@@ -91,13 +91,12 @@ theorem antichain_chain_label_injective {α β ι : Type}
     (P : PartialOrder α) (a : ι → α) (label : α → β)
     (ha : IndexedAntichain P a) (hc : ChainLabels P label)
     (i j : ι) (h : label (a i) = label (a j)) : i = j := by
-  classical
-  by_cases hij : i = j
-  · exact hij
-  · have hn := ha i j hij
-    cases hc (a i) (a j) h with
-    | inl hle => exact False.elim (hn.1 hle)
-    | inr hle => exact False.elim (hn.2 hle)
+  apply Classical.byContradiction
+  intro hij
+  have hn := ha i j hij
+  cases hc (a i) (a j) h with
+  | inl hle => exact hn.1 hle
+  | inr hle => exact hn.2 hle
 
 /-- Restricting an indexed antichain along an injection preserves its
     incomparability witness, without assuming a total order. -/
