@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from math import gcd, prod
 from dataclasses import dataclass
 from typing import Sequence
 from noema.contracts.theorems import TheoremSpec
@@ -234,6 +235,59 @@ class ModularTheoremGenerator:
             eligible_premise_names=self.PREMISES_GCD,
         )
         return thm, tactics
+
+    def generate_finite_residue_certificate(
+        self, equations: Sequence[tuple[int, int]], idx: int = 0
+    ) -> tuple[TheoremSpec, list[str]]:
+        """Prove all solutions in a bounded complete product period with Lean.
+
+        The proposed list uses constructive class merging; Lean independently
+        computes the original predicates on every member of the finite range.
+        This is a finite certificate, not an unrestricted theorem about periods.
+        """
+        if not 1 <= len(equations) <= 3:
+            raise ValueError("expected one to three residue equations")
+        if any(
+            type(r) is not int or type(m) is not int or not 1 <= m <= 8
+            for r, m in equations
+        ):
+            raise ValueError("integer residues and moduli 1 through 8 are required")
+        bound = prod(m for _, m in equations)
+        if bound > 128:
+            raise ValueError("product-period proof budget exceeds 128")
+        normalized = [(r % m, m) for r, m in equations]
+        residue, period = 0, 1
+        consistent = True
+        for r, m in normalized:
+            g = gcd(period, m)
+            delta = r - residue
+            if delta % g:
+                consistent = False
+                break
+            reduced = m // g
+            step = 0 if reduced == 1 else (delta // g * pow(period // g, -1, reduced)) % reduced
+            residue = (residue + period * step) % (period * reduced)
+            period *= reduced
+        hits = list(range(residue, bound, period)) if consistent else []
+        predicate = " && ".join(f"(x % {m} == {r})" for r, m in normalized)
+        expected = "[" + ", ".join(map(str, hits)) + "]"
+        statement = f"(List.range {bound}).filter (fun x => {predicate}) = {expected}"
+        encoded = "_".join(f"{r}m{m}" for r, m in normalized)
+        name = f"nat_finite_residue_{encoded}_{idx}"
+        return TheoremSpec(
+            theorem_id=f"thm_nt_{name}",
+            name=name,
+            module="Init.Data.Nat.Basic",
+            statement=statement,
+            family="number_theory_finite_residue",
+            template_id="finite-residue-list-v1",
+            parameters={
+                "equations": repr(normalized),
+                "bound": str(bound),
+                "period": str(period) if consistent else "inconsistent",
+                "residue": str(residue) if consistent else "inconsistent",
+            },
+        ), ["decide"]
 
     def generate_batch(self, total: int = 20) -> list[tuple[TheoremSpec, list[str]]]:
         """Generate a diverse batch of number theory and modular arithmetic theorems."""
