@@ -76,3 +76,42 @@ def test_unsupported_rank_keeps_all_tactics_and_supported_rank_is_exact():
     cal = torch.stack((1-p,p),dim=1)
     threshold=calibrator.calibrate(cal,torch.zeros(9,dtype=torch.long))
     assert threshold == pytest.approx(.8)
+
+
+def test_vector_partition_independent_exact_three_class_score():
+    from fractions import Fraction
+    from itertools import product
+    from noema.models.calibration import vector_brier_partition
+
+    # Enumerate 3-class row vectors over quarters. Labels and explicit
+    # group partitions are unrelated to any trained model.
+    vectors = [(a, b, 4-a-b) for a in range(5) for b in range(5-a)]
+    for a, b in product(vectors, repeat=2):
+        rows = [a, b]
+        p = torch.tensor(rows, dtype=torch.float64)/4
+        for labels in ([0, 1], [2, 2]):
+            y = torch.tensor(labels)
+            oracle = sum((Fraction(v,4)-int(c == target))**2
+                         for row,target in zip(rows,labels)
+                         for c,v in enumerate(row))/2
+            for groups in ([0, 0], [0, 1]):
+                r = vector_brier_partition(p, y, torch.tensor(groups))
+                assert r.score == pytest.approx(float(oracle), abs=1e-14)
+                assert r.reconstructed_score == pytest.approx(float(oracle), abs=1e-14)
+                if groups == [0, 1]:
+                    assert r.within_group_variance == 0
+                    assert r.within_group_covariance == 0
+
+
+def test_vector_partition_invalid_rows_and_group_relabeling():
+    from noema.models.calibration import vector_brier_partition
+    p = torch.tensor([[0.75,0.25,0.0],[0.5,0.25,0.25],[0.0,0.5,0.5]], dtype=torch.float64)
+    y = torch.tensor([0,1,2])
+    a = vector_brier_partition(p,y,torch.tensor([0,0,1]))
+    b = vector_brier_partition(p,y,torch.tensor([9,9,-1]))
+    assert a.reconstructed_score == pytest.approx(b.reconstructed_score)
+    assert a.reliability == pytest.approx(b.reliability)
+    with pytest.raises(ValueError):
+        vector_brier_partition(p*0.5,y,torch.tensor([0,0,1]))
+    with pytest.raises(ValueError):
+        vector_brier_partition(p,y,torch.tensor([0.0,0.0,1.0]))
