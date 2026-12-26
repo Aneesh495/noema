@@ -212,4 +212,43 @@ theorem threeMomentsDoNotIdentifyOrderedSample :
     finitePowerSum momentTripleA 4 ≠ finitePowerSum momentTripleB 4 ∧
     momentTripleA ≠ momentTripleB := by decide
 
+/-- Multiply a descending coefficient vector by (t - x), using a
+    separate direct recursive polynomial recurrence. -/
+def finiteRootStepTail (x previous : Int) : List Int → List Int
+  | [] => [-(x * previous)]
+  | c :: cs => (c - x * previous) :: finiteRootStepTail x c cs
+
+def finiteRootStep (cs : List Int) (x : Int) : List Int :=
+  match cs with
+  | [] => []
+  | c :: rest => c :: finiteRootStepTail x c rest
+
+def finiteRootPolynomial (xs : List Int) : List Int :=
+  xs.foldl finiteRootStep [1]
+
+def fourMomentFiveRootA : List Int := [-9,-5,-1,7,8]
+def fourMomentFiveRootB : List Int := [-8,-7,1,5,9]
+
+/-- Five distinct observations suffice for a four-power-sum collision.
+    Both exact root polynomials have the same nonconstant coefficients,
+    and opposite nonzero constants. This finite theorem is stronger than
+    a mere difference in the fifth sum and makes no noisy-data claim. -/
+theorem fourMomentFiveRootConstantCollision :
+    fourMomentFiveRootA.length = 5 ∧
+    fourMomentFiveRootB.length = 5 ∧
+    finitePowerSum fourMomentFiveRootA 1 = finitePowerSum fourMomentFiveRootB 1 ∧
+    finitePowerSum fourMomentFiveRootA 2 = finitePowerSum fourMomentFiveRootB 2 ∧
+    finitePowerSum fourMomentFiveRootA 3 = finitePowerSum fourMomentFiveRootB 3 ∧
+    finitePowerSum fourMomentFiveRootA 4 = finitePowerSum fourMomentFiveRootB 4 ∧
+    finiteRootPolynomial fourMomentFiveRootA = [1,0,-110,0,2629,2520] ∧
+    finiteRootPolynomial fourMomentFiveRootB = [1,0,-110,0,2629,-2520] ∧
+    finitePowerSum fourMomentFiveRootA 5 = -12600 ∧
+    finitePowerSum fourMomentFiveRootB 5 = 12600 := by decide
+
+/-- The first omitted Newton identity gives the exact constant difference
+    for this witness, rather than a rounded estimate. -/
+theorem fourMomentFiveRootOmittedIdentity :
+    finitePowerSum fourMomentFiveRootB 5 - finitePowerSum fourMomentFiveRootA 5 =
+      (5 : Int) * (2520 - (-2520)) := by decide
+
 end NoemaBridge.Algebra
