@@ -115,4 +115,27 @@ theorem fiveCycleThreeColorWitness :
     (0 : Nat) ≠ 1 ∧ (1 : Nat) ≠ 0 ∧ (0 : Nat) ≠ 1 ∧
     (1 : Nat) ≠ 2 ∧ (2 : Nat) ≠ 0 := by decide
 
+
+/-- Edge indicator of one of the eight labeled simple graphs on three vertices. -/
+def boolEdge (p : Bool) : Int := if p then 1 else 0
+
+/-- Direct enumeration of the three possible two-edge spanning tree subsets. -/
+def triangleTreeCount (ab ac bc : Bool) : Int :=
+  boolEdge (ab && ac) + boolEdge (ab && bc) + boolEdge (ac && bc)
+
+/-- Each of the three vertex-deleted Laplacian cofactors equals the explicit
+    spanning tree count, including disconnected cases. This is a checked
+    finite statement for three vertices, not a general matrix-tree theorem. -/
+theorem triangleCofactors (ab ac bc : Bool) :
+    minor2 (boolEdge ab + boolEdge bc) (-boolEdge bc)
+      (-boolEdge bc) (boolEdge ac + boolEdge bc) = triangleTreeCount ab ac bc ∧
+    minor2 (boolEdge ab + boolEdge ac) (-boolEdge ac)
+      (-boolEdge ac) (boolEdge ac + boolEdge bc) = triangleTreeCount ab ac bc ∧
+    minor2 (boolEdge ab + boolEdge ac) (-boolEdge ab)
+      (-boolEdge ab) (boolEdge ab + boolEdge bc) = triangleTreeCount ab ac bc := by
+  cases ab <;> cases ac <;> cases bc <;> decide
+
+theorem triangleCompleteCount : triangleTreeCount true true true = 3 := by decide
+theorem triangleDisconnectedCount : triangleTreeCount true false false = 0 := by decide
+
 end NoemaBridge.Algebra
