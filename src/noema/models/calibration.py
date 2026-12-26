@@ -128,3 +128,64 @@ class ConformalTacticPredictor:
             sets.append(cands)
 
         return sets
+
+
+@dataclass(frozen=True)
+class VectorBrierPartition:
+    """A finite mathematical decomposition for an explicit row partition."""
+    score: float
+    reliability: float
+    resolution: float
+    uncertainty: float
+    within_group_variance: float
+    within_group_covariance: float
+
+    @property
+    def reconstructed_score(self) -> float:
+        return (self.reliability - self.resolution + self.uncertainty
+                + self.within_group_variance - 2*self.within_group_covariance)
+
+
+def vector_brier_partition(
+    probabilities: torch.Tensor, labels: torch.Tensor, groups: torch.Tensor,
+) -> VectorBrierPartition:
+    """Offline categorical squared-error decomposition for a supplied partition.
+
+    All rows are equally weighted; the uncertainty is the vector one-hot
+    variance. Grouping can be arbitrary, not just equal forecasts. The signed
+    correction accounts for variation within each group. This helper is
+    independent of training, temperature fitting and tactic selection.
+    """
+    if probabilities.ndim != 2 or probabilities.shape[0] == 0 or probabilities.shape[1] == 0:
+        raise ValueError("probabilities must be a nonempty row matrix")
+    n, k = probabilities.shape
+    if labels.shape != (n,) or groups.shape != (n,):
+        raise ValueError("labels and groups must identify every row")
+    p = probabilities.detach().cpu().to(torch.float64)
+    labels = labels.detach().cpu()
+    groups = groups.detach().cpu()
+    if labels.dtype not in (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64):
+        raise ValueError("labels must be integer class indices")
+    if groups.dtype not in (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64):
+        raise ValueError("partition identifiers must be integers")
+    if not torch.isfinite(p).all() or (p < 0).any() or (p > 1).any():
+        raise ValueError("invalid probability entries")
+    if not torch.allclose(p.sum(dim=1), torch.ones(n, dtype=p.dtype), atol=1e-7, rtol=0):
+        raise ValueError("probabilities must sum to one per row")
+    if (labels < 0).any() or (labels >= k).any():
+        raise ValueError("class index outside probability rows")
+    y = torch.nn.functional.one_hot(labels.long(), num_classes=k).to(p.dtype)
+    avg = y.mean(dim=0)
+    score = (p-y).square().sum().item()/n
+    uncertainty = (y-avg).square().sum().item()/n
+    rel = res = var = cov = 0.0
+    for group in torch.unique(groups):
+        mask = groups == group
+        pg, yg = p[mask], y[mask]
+        pbar, ybar = pg.mean(dim=0), yg.mean(dim=0)
+        weight = len(pg)/n
+        rel += weight*(pbar-ybar).square().sum().item()
+        res += weight*(ybar-avg).square().sum().item()
+        var += (pg-pbar).square().sum().item()/n
+        cov += ((pg-pbar)*(yg-ybar)).sum().item()/n
+    return VectorBrierPartition(score, rel, res, uncertainty, var, cov)
