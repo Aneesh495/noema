@@ -178,4 +178,34 @@ theorem fixedEndpointMomentsDegenerate :
     finiteCovarianceNumerator (overlappingPairRows (fixedFourRows 4)) = 0 := by decide
 
 
+
+/-- Raw integer power sums for a deliberately finite mathematical witness. -/
+def finitePowerSum (xs : List Int) (k : Nat) : Int :=
+  (xs.map (fun x => x ^ k)).sum
+
+def momentPairA : List Int := [-3,-3,0,0]
+def momentPairB : List Int := [-3,-2,-2,1]
+def momentTripleA : List Int := [-3,-1,-1,0,0,2]
+def momentTripleB : List Int := [-2,-2,-2,1,1,1]
+
+/-- Equal length, sum and squared sum do not identify a finite multiset.
+    These ordered witnesses have different third power sums. -/
+theorem twoMomentsDoNotIdentifyOrderedSample :
+    momentPairA.length = momentPairB.length ∧
+    finitePowerSum momentPairA 1 = finitePowerSum momentPairB 1 ∧
+    finitePowerSum momentPairA 2 = finitePowerSum momentPairB 2 ∧
+    finitePowerSum momentPairA 3 ≠ finitePowerSum momentPairB 3 ∧
+    momentPairA ≠ momentPairB := by decide
+
+/-- Even adding the third raw moment is not sufficient in general.
+    The fourth sum separates these two explicit six-observation witnesses.
+    No universal four-moment uniqueness claim is made. -/
+theorem threeMomentsDoNotIdentifyOrderedSample :
+    momentTripleA.length = momentTripleB.length ∧
+    finitePowerSum momentTripleA 1 = finitePowerSum momentTripleB 1 ∧
+    finitePowerSum momentTripleA 2 = finitePowerSum momentTripleB 2 ∧
+    finitePowerSum momentTripleA 3 = finitePowerSum momentTripleB 3 ∧
+    finitePowerSum momentTripleA 4 ≠ finitePowerSum momentTripleB 4 ∧
+    momentTripleA ≠ momentTripleB := by decide
+
 end NoemaBridge.Algebra
