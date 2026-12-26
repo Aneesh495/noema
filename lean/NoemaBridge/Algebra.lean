@@ -282,4 +282,33 @@ theorem partitionThirtyFourExample :
     partitionWeight (List.replicate 34 1) = partitionWeight [2,32] ∧
     (List.replicate 34 (1 : Nat)).length = [2,32].length + 32 := by decide
 
+
+/-- Ascending finite polynomial multiplication by direct shifted sums. -/
+def finiteAddCoefficients : List Int → List Int → List Int
+  | [], ys => ys
+  | xs, [] => xs
+  | x :: xs, y :: ys => (x + y) :: finiteAddCoefficients xs ys
+
+def finiteMultiplyCoefficients : List Int → List Int → List Int
+  | [], _ => []
+  | a :: rest, bs =>
+    finiteAddCoefficients (bs.map (fun b => a*b))
+      (if rest.isEmpty then [] else 0 :: finiteMultiplyCoefficients rest bs)
+
+/-- Two increasing positive sequences have a convolution with a strict
+    local valley: unimodality alone cannot guarantee a unimodal product.
+    The two input triples also fail the log-concavity inequality. -/
+theorem finiteIncreasingConvolutionValley :
+    (1 : Int) ≤ 1 ∧ (1 : Int) ≤ 2 ∧ (1 : Int) ≤ 3 ∧
+    finiteMultiplyCoefficients [1,1,2] [1,1,3] = [1,2,6,5,6] ∧
+    (6 : Int) > 5 ∧ (5 : Int) < 6 ∧
+    (1 : Int)*1 < 1*2 ∧ (1 : Int)*1 < 1*3 := by decide
+
+/-- The same positive known coefficient prefix has two extensions with
+    different adjacent log-concavity verdicts. No tail is inferred. -/
+theorem finiteLogConcavityPrefixAmbiguity :
+    ([1,2,3,4] : List Int).take 3 = ([1,2,3,5] : List Int).take 3 ∧
+    (2 : Int)*2 ≥ 1*3 ∧ (3 : Int)*3 ≥ 2*4 ∧
+    (3 : Int)*3 < 2*5 := by decide
+
 end NoemaBridge.Algebra
