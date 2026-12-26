@@ -69,3 +69,33 @@ class DependencyGraph:
             eligible_premises=eligible,
             declaration_prefix=target_name,
         )
+
+    def premise_reachability_certificate(self) -> dict:
+        """Report the mathematical declaration cover without changing premises.
+
+        A redundant edge here is redundant for unweighted graph reachability
+        only, not a valid replacement for a direct Lean premise or proof step.
+        """
+        if not nx.is_directed_acyclic_graph(self.graph):
+            raise ValueError("reachability certificate requires acyclic declarations")
+        cover = nx.transitive_reduction(self.graph)
+        retained = sorted(cover.edges())
+        omitted = []
+        for source, target in sorted(self.graph.edges()):
+            if cover.has_edge(source, target):
+                continue
+            # Deterministic shortest path in the reduced graph, rather than
+            # relying on the original insertion order.
+            paths = [(source,)]
+            seen = {source}
+            for path in paths:
+                if path[-1] == target:
+                    omitted.append({"edge": (source, target), "witness": path})
+                    break
+                for child in sorted(cover.successors(path[-1])):
+                    if child not in seen:
+                        seen.add(child)
+                        paths.append((*path, child))
+            else:
+                raise AssertionError("cover did not preserve reachability")
+        return {"retained": retained, "omitted": omitted}
