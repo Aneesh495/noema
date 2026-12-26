@@ -311,4 +311,46 @@ theorem finiteLogConcavityPrefixAmbiguity :
     (2 : Int)*2 ≥ 1*3 ∧ (3 : Int)*3 ≥ 2*4 ∧
     (3 : Int)*3 < 2*5 := by decide
 
+
+/-- Count sign switches after removing zero coefficients. -/
+def finiteVariationFrom (previous : Int) : List Int → Nat
+  | [] => 0
+  | x :: xs =>
+    if x = 0 then finiteVariationFrom previous xs
+    else (if previous = 0 then 0 else if previous < 0 then (if x < 0 then 0 else 1) else (if x < 0 then 1 else 0))
+      + finiteVariationFrom x xs
+
+def finiteSignVariation (xs : List Int) : Nat := finiteVariationFrom 0 xs
+
+/-- Transforming (x+2)^2+1 on (-4,-1) by x=(-4-t)/(1+t)
+    gives (t-2)^2+(t+1)^2. Two variations do not establish existence. -/
+theorem finiteIntervalVariationRootlessWitness :
+    finiteAddCoefficients (finiteMultiplyCoefficients [-2,1] [-2,1])
+      (finiteMultiplyCoefficients [1,1] [1,1]) = [5,-2,2] ∧
+    finiteSignVariation [5,-2,2] = 2 ∧
+    finiteSignVariation [5,0,-2,0,2,0] = 2 := by decide
+
+/-- Integer-domain positivity of the original witness by its sum of squares.
+    This is not a formal theorem about arbitrary real polynomials. -/
+theorem finiteRootlessIntegerQuadratic (x : Int) : 0 < (x+2)*(x+2)+1 := by
+  by_cases h : 0 ≤ x+2
+  · have hs : 0 ≤ (x+2)*(x+2) := Int.mul_nonneg h h
+    omega
+  · have hn : 0 ≤ -(x+2) := by omega
+    have hs : 0 ≤ (-(x+2))*(-(x+2)) := Int.mul_nonneg hn hn
+    rw [Int.neg_mul, Int.mul_neg, Int.neg_neg] at hs
+    omega
+
+/-- Both half-interval transforms have no sign changes, so the upper
+    variation bound can disappear upon subdivision. Scaling by 4 avoids
+    the half-integer midpoint; no rounding is involved. -/
+theorem finiteVariationSubdivisionWitness :
+    finiteAddCoefficients (finiteMultiplyCoefficients [-4,-1] [-4,-1])
+      (finiteMultiplyCoefficients [2,2] [2,2]) = [20,16,5] ∧
+    finiteAddCoefficients (finiteMultiplyCoefficients [-1,2] [-1,2])
+      (finiteMultiplyCoefficients [2,2] [2,2]) = [5,4,8] ∧
+    finiteSignVariation [20,16,5] = 0 ∧
+    finiteSignVariation [5,4,8] = 0 ∧
+    finiteSignVariation [5,-2,2] = 2 := by decide
+
 end NoemaBridge.Algebra
