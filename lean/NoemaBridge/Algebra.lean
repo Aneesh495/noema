@@ -180,8 +180,12 @@ theorem fixedEndpointMomentsDegenerate :
 
 
 /-- Raw integer power sums for a deliberately finite mathematical witness. -/
+def finiteMomentPower (x : Int) : Nat → Int
+  | 0 => 1
+  | k + 1 => x * finiteMomentPower x k
+
 def finitePowerSum (xs : List Int) (k : Nat) : Int :=
-  (xs.map (fun x => x ^ k)).sum
+  xs.foldl (fun acc x => acc + finiteMomentPower x k) 0
 
 def momentPairA : List Int := [-3,-3,0,0]
 def momentPairB : List Int := [-3,-2,-2,1]
