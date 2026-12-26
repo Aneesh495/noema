@@ -338,7 +338,7 @@ theorem finiteRootlessIntegerQuadratic (x : Int) : 0 < (x+2)*(x+2)+1 := by
     omega
   · have hn : 0 ≤ -(x+2) := by omega
     have hs : 0 ≤ (-(x+2))*(-(x+2)) := Int.mul_nonneg hn hn
-    have hp : 0 ≤ (x+2)*(x+2) := by simpa using hs
+    rw [Int.neg_mul, Int.mul_neg, Int.neg_neg] at hs
     omega
 
 /-- Both half-interval transforms have no sign changes, so the upper
