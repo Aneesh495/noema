@@ -333,8 +333,13 @@ theorem finiteIntervalVariationRootlessWitness :
 /-- Integer-domain positivity of the original witness by its sum of squares.
     This is not a formal theorem about arbitrary real polynomials. -/
 theorem finiteRootlessIntegerQuadratic (x : Int) : 0 < (x+2)*(x+2)+1 := by
-  have h : 0 ≤ (x+2)*(x+2) := Int.mul_self_nonneg _
-  omega
+  by_cases h : 0 ≤ x+2
+  · have hs : 0 ≤ (x+2)*(x+2) := Int.mul_nonneg h h
+    omega
+  · have hn : 0 ≤ -(x+2) := by omega
+    have hs : 0 ≤ (-(x+2))*(-(x+2)) := Int.mul_nonneg hn hn
+    have hp : 0 ≤ (x+2)*(x+2) := by simpa using hs
+    omega
 
 /-- Both half-interval transforms have no sign changes, so the upper
     variation bound can disappear upon subdivision. Scaling by 4 avoids
