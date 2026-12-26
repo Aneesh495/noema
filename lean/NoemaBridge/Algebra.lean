@@ -151,10 +151,10 @@ def finiteCovarianceNumerator (rows : List (Int × Int)) : Int :=
 /-- Labelled four-bit control, with every one of the sixteen assignments.
     Conditioning filters by the exact total instead of independent draws. -/
 def fourBitAssignments : List (Bool × Bool × Bool × Bool) :=
-  [false, true].flatMap fun a =>
-    [false, true].flatMap fun b =>
-      [false, true].flatMap fun c =>
-        [false, true].map fun d => (a,b,c,d)
+  [(false, false, false, false), (true, false, false, false), (false, true, false, false), (true, true, false, false),
+   (false, false, true, false), (true, false, true, false), (false, true, true, false), (true, true, true, false),
+   (false, false, false, true), (true, false, false, true), (false, true, false, true), (true, true, false, true),
+   (false, false, true, true), (true, false, true, true), (false, true, true, true), (true, true, true, true)]
 
 def overlappingPairRows (rows : List (Bool × Bool × Bool × Bool)) : List (Int × Int) :=
   rows.map fun (a,b,c,d) =>
