@@ -108,7 +108,8 @@ theorem residueTwoCertifiesExample :
 theorem fiveCycleNotTwoColorable (a b c d e : Bool)
     (ab : a ≠ b) (bc : b ≠ c) (cd : c ≠ d)
     (de : d ≠ e) (ea : e ≠ a) : False := by
-  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> simp_all
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;>
+    first | exact ab rfl | exact bc rfl | exact cd rfl | exact de rfl | exact ea rfl
 
 theorem fiveCycleThreeColorWitness :
     (0 : Nat) ≠ 1 ∧ (1 : Nat) ≠ 0 ∧ (0 : Nat) ≠ 1 ∧
