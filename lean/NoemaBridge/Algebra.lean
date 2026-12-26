@@ -258,20 +258,20 @@ def partitionWeight : List Nat → Nat
 
 /-- An elementary binary carry preserves weight in any list context.
     This is a universal local invariant, not a proof of the whole bijection. -/
-theorem partitionCarryPreservesWeight (prefix suffix : List Nat) (a : Nat) :
-    partitionWeight (prefix ++ (a :: a :: suffix)) =
-      partitionWeight (prefix ++ ((a + a) :: suffix)) := by
-  induction prefix with
+theorem partitionCarryPreservesWeight (leftParts rightParts : List Nat) (a : Nat) :
+    partitionWeight (leftParts ++ (a :: a :: rightParts)) =
+      partitionWeight (leftParts ++ ((a + a) :: rightParts)) := by
+  induction leftParts with
   | nil => simp [partitionWeight, Nat.add_assoc]
   | cons x xs ih =>
     simp only [List.cons_append, partitionWeight]
     rw [ih]
 
 /-- Each elementary carry removes exactly one part. -/
-theorem partitionCarryReducesLength (prefix suffix : List Nat) (a : Nat) :
-    (prefix ++ (a :: a :: suffix)).length =
-      (prefix ++ ((a + a) :: suffix)).length + 1 := by
-  induction prefix with
+theorem partitionCarryReducesLength (leftParts rightParts : List Nat) (a : Nat) :
+    (leftParts ++ (a :: a :: rightParts)).length =
+      (leftParts ++ ((a + a) :: rightParts)).length + 1 := by
+  induction leftParts with
   | nil => rfl
   | cons x xs ih =>
     simp only [List.cons_append, List.length_cons]
