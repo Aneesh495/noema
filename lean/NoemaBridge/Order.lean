@@ -77,4 +77,36 @@ theorem monotone_id {α : Type} (P : PartialOrder α) : Monotone P P (fun x => x
   intro a b hab
   exact hab
 
+/-- A family whose distinct indices name mutually incomparable elements. -/
+def IndexedAntichain {α ι : Type} (P : PartialOrder α) (a : ι → α) : Prop :=
+  ∀ i j : ι, i ≠ j → ¬ P.le (a i) (a j) ∧ ¬ P.le (a j) (a i)
+
+/-- Every equal-labeled fiber is a chain (a partition by chain labels). -/
+def ChainLabels {α β : Type} (P : PartialOrder α) (label : α → β) : Prop :=
+  ∀ x y : α, label x = label y → P.le x y ∨ P.le y x
+
+/-- Each antichain element requires a distinct chain label. This is the
+    injection underlying the finite antichain/chain-cover bound. -/
+theorem antichain_chain_label_injective {α β ι : Type}
+    (P : PartialOrder α) (a : ι → α) (label : α → β)
+    (ha : IndexedAntichain P a) (hc : ChainLabels P label)
+    (i j : ι) (h : label (a i) = label (a j)) : i = j := by
+  apply Classical.byContradiction
+  intro hij
+  have hn := ha i j hij
+  cases hc (a i) (a j) h with
+  | inl hle => exact hn.1 hle
+  | inr hle => exact hn.2 hle
+
+/-- Restricting an indexed antichain along an injection preserves its
+    incomparability witness, without assuming a total order. -/
+theorem antichain_reindex {α ι κ : Type} (P : PartialOrder α)
+    (a : ι → α) (f : κ → ι) (ha : IndexedAntichain P a)
+    (hf : ∀ i j : κ, f i = f j → i = j) :
+    IndexedAntichain P (fun i => a (f i)) := by
+  intro i j hij
+  apply ha (f i) (f j)
+  intro h
+  exact hij (hf i j h)
+
 end NoemaBridge.Order
