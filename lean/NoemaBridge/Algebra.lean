@@ -69,4 +69,37 @@ def idHom {α : Type} (M : Monoid α) : MonoidHom M M where
   map_mul' := by intro a b; rfl
   map_one' := by rfl
 
+/- Finite integer minors: residue witnesses are one-way evidence.
+   This does not formalize matrix rank or claim that zero residue proves
+   a singular integer matrix. -/
+def minor2 (a b c d : Int) : Int := a * d - b * c
+
+def minor3 (a b c d e f g h i : Int) : Int :=
+  a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+theorem nonzeroResidueSound (det p : Int) (h : det % p ≠ 0) : det ≠ 0 := by
+  intro hz
+  apply h
+  simp [hz]
+
+theorem modularMinor2Witness (a b c d p : Int)
+    (h : minor2 a b c d % p ≠ 0) : minor2 a b c d ≠ 0 :=
+  nonzeroResidueSound _ _ h
+
+theorem modularMinor3Witness (a b c d e f g h i p : Int)
+    (w : minor3 a b c d e f g h i % p ≠ 0) :
+    minor3 a b c d e f g h i ≠ 0 :=
+  nonzeroResidueSound _ _ w
+
+theorem determinantThreeExample :
+    minor3 (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 = 3 := by decide
+
+theorem zeroResidueNotZeroMinor :
+    minor3 (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 % 3 = 0 ∧
+    minor3 (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 ≠ 0 := by decide
+
+theorem residueTwoCertifiesExample :
+    minor3 (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 ≠ 0 :=
+  modularMinor3Witness (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 2 (by decide)
+
 end NoemaBridge.Algebra
