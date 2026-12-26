@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 from pydantic import BaseModel, Field
 from noema.contracts.actions import TacticAction
@@ -37,6 +38,13 @@ class HyperEdge(BaseModel):
     mvar_assignments: dict[str, str] = Field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class DerivationStep:
+    node_id: str
+    edge_id: str
+    rank: int
+
+
 class ProofHypergraph(BaseModel):
     """Full AND/OR proof hypergraph tracking exploration history and proof solutions."""
     root_node_id: str
@@ -65,6 +73,34 @@ class ProofHypergraph(BaseModel):
             if target_id in self.nodes:
                 self.nodes[target_id].incoming_edge_ids.append(edge.edge_id)
 
+    def finite_derivation(self) -> tuple[DerivationStep, ...]:
+        """Find finite witnesses in the recorded AND/OR graph, without mutating flags.
+
+        A valid recorded terminal edge starts a rank-zero witness. Every later
+        edge must have all its targets in earlier ranks. Unknown targets and
+        invalid or detached edges never count. This is graph evidence only,
+        not a Lean proof or a metavariable-consistency check.
+        """
+        known: set[str] = set()
+        steps: list[DerivationStep] = []
+        rank = 0
+        while True:
+            wave: list[DerivationStep] = []
+            for node_id in sorted(self.nodes.keys() - known):
+                node = self.nodes[node_id]
+                for edge_id in sorted(set(node.outgoing_edge_ids)):
+                    edge = self.edges.get(edge_id)
+                    if edge is None or edge.is_invalid or edge.source_node_id != node_id:
+                        continue
+                    if all(target in known for target in edge.target_node_ids):
+                        wave.append(DerivationStep(node_id, edge_id, rank))
+                        break
+            if not wave:
+                return tuple(steps)
+            steps.extend(wave)
+            known.update(step.node_id for step in wave)
+            rank += 1
+
     def update_proved_status(self, node_id: str) -> bool:
         """Propagate proof success upwards through AND-edges and OR-nodes."""
         node = self.nodes.get(node_id)
@@ -87,7 +123,7 @@ class ProofHypergraph(BaseModel):
                 return True
             
             all_children_proved = all(
-                self.nodes[cid].is_proved for cid in edge.target_node_ids if cid in self.nodes
+                cid in self.nodes and self.nodes[cid].is_proved for cid in edge.target_node_ids
             )
             if all_children_proved:
                 edge.is_proved = True
