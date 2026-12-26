@@ -102,4 +102,16 @@ theorem residueTwoCertifiesExample :
     minor3 (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 ≠ 0 :=
   modularMinor3Witness (-1) (-1) (-1) (-1) 0 1 (-1) 1 0 2 (by decide)
 
+/- A fixed odd-cycle obstruction is independent of any coloring heuristic.
+   A proper two-color assignment of this five-cycle is impossible even
+   though the graph contains no three-vertex clique. -/
+theorem fiveCycleNotTwoColorable (a b c d e : Bool)
+    (ab : a ≠ b) (bc : b ≠ c) (cd : c ≠ d)
+    (de : d ≠ e) (ea : e ≠ a) : False := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> simp_all
+
+theorem fiveCycleThreeColorWitness :
+    (0 : Nat) ≠ 1 ∧ (1 : Nat) ≠ 0 ∧ (0 : Nat) ≠ 1 ∧
+    (1 : Nat) ≠ 2 ∧ (2 : Nat) ≠ 0 := by decide
+
 end NoemaBridge.Algebra
