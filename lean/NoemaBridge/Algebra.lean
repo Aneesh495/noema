@@ -533,14 +533,14 @@ def strictInversionCount : List Int → Nat
 /-- Any unchanged preceding symbol sees the same number of smaller
     suffix symbols after an adjacent exchange. -/
 theorem headInversionsAdjacentSwap (x a b : Int) (pre tail : List Int) :
-    headInversions x (pre ++ a :: b :: tail) =
-      headInversions x (pre ++ b :: a :: tail) := by
+    headInversions x (pre.append (a :: b :: tail)) =
+      headInversions x (pre.append (b :: a :: tail)) := by
   induction pre with
   | nil =>
-    simp only [List.nil_append, headInversions]
+    simp only [List.append, headInversions]
     omega
   | cons y ys ih =>
-    simp only [List.cons_append, headInversions]
+    simp only [List.append, headInversions]
     rw [ih]
 
 /-- Swapping adjacent increasing distinct symbols adds exactly one
@@ -548,22 +548,17 @@ theorem headInversionsAdjacentSwap (x a b : Int) (pre tail : List Int) :
     This algebraic lemma is the parity-changing step of the pairing
     argument; it does not formalize the full multiset enumeration. -/
 theorem adjacentSwapAddsOne (a b : Int) (h : a < b) (pre tail : List Int) :
-    strictInversionCount (pre ++ a :: b :: tail) + 1 =
-      strictInversionCount (pre ++ b :: a :: tail) := by
+    strictInversionCount (pre.append (a :: b :: tail)) + 1 =
+      strictInversionCount (pre.append (b :: a :: tail)) := by
   induction pre with
   | nil =>
     have hba : ¬ b < a := by omega
-    simp only [List.nil_append, strictInversionCount, headInversions,
+    simp only [List.append, strictInversionCount, headInversions,
       h, hba, if_true, if_false]
     omega
   | cons x xs ih =>
-    simp only [List.cons_append, strictInversionCount]
+    simp only [List.append, strictInversionCount]
     rw [headInversionsAdjacentSwap x a b xs tail]
     omega
-
-/-- Exchanging equal adjacent entries changes no strict inversion count. -/
-theorem adjacentEqualNoChange (a : Int) (pre tail : List Int) :
-    strictInversionCount (pre ++ a :: a :: tail) =
-      strictInversionCount (pre ++ a :: a :: tail) := rfl
 
 end NoemaBridge.Algebra
