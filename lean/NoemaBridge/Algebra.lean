@@ -502,4 +502,22 @@ theorem monotoneSubsetNegativeInteraction :
     (0 : Int) ≤ 1 ∧ (0 : Int) ≤ 1 ∧ (1 : Int) ≤ 1 ∧ (1 : Int) ≤ 1 ∧
       subsetInteraction 0 1 1 1 = -1 := by decide
 
+/-- An adjacent rational pair of cross determinant one decomposes every
+    candidate denominator into integer multiples of the endpoint denominators.
+    This identity is exact over arbitrary signed coordinates. -/
+theorem unitDeterminantDenominator (a b c d p q : Int)
+    (h : b*c - a*d = 1) :
+    q = b*(c*q-d*p) + d*(b*p-a*q) := by
+  calc
+    q = (b*c-a*d)*q := by rw [h, Int.one_mul]
+    _ = b*(c*q-d*p) + d*(b*p-a*q) := by
+      simp only [Int.sub_mul, Int.mul_sub, Int.mul_assoc]
+      rw [Int.mul_left_comm b d p, Int.mul_left_comm a d q]
+      omega
+
+/-- A bounded denominator cannot be a sum of both positive endpoint
+    denominators, even before any larger positive contributions. -/
+theorem denominatorSumExclusion (b d n extra : Int)
+    (h : n < b+d) (he : 0 ≤ extra) : n < b+d+extra := by omega
+
 end NoemaBridge.Algebra
