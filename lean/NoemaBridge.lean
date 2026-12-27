@@ -4,3 +4,4 @@ import NoemaBridge.Logic
 import NoemaBridge.Algebra
 import NoemaBridge.Order
 import NoemaBridge.Category
+import NoemaBridge.StableMerge
