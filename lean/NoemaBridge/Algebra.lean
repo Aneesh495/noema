@@ -435,4 +435,44 @@ theorem periodFourSixEight {α : Type} (a b c d e f g h : α)
   exact ⟨hac, hbd, hac.symm.trans h04, hbd.symm.trans h15,
     h04.symm.trans h06, h15.symm.trans h17⟩
 
+/-- The sum of a finite abstract integer-symbol string. -/
+def symbolSum : List Int → Int
+  | [] => 0
+  | x :: xs => x + symbolSum xs
+
+/-- Reflect all symbols in a suffix after a fixed first-crossing prefix. -/
+def reflectSymbols : List Int → List Int
+  | [] => []
+  | x :: xs => -x :: reflectSymbols xs
+
+theorem reflectSymbolsInvolutive (xs : List Int) :
+    reflectSymbols (reflectSymbols xs) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [reflectSymbols, ih]
+
+theorem reflectSymbolsSum (xs : List Int) :
+    symbolSum (reflectSymbols xs) = -symbolSum xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [reflectSymbols, symbolSum, ih]
+    omega
+
+/-- With an unchanged crossing prefix of sum B, the reflected endpoint
+    is 2B-S. This proves the algebraic endpoint mapping for any suffix;
+    the first-crossing selection itself is an additional hypothesis. -/
+theorem reflectedSuffixEndpoint (b : Int) (suffix : List Int) :
+    b + symbolSum (reflectSymbols suffix) = 2*b - (b + symbolSum suffix) := by
+  rw [reflectSymbolsSum]
+  omega
+
+/-- Reflection keeps the length; it therefore preserves the number of
+    symbol assignments when restricted to a fixed crossing prefix. -/
+theorem reflectSymbolsLength (xs : List Int) :
+    (reflectSymbols xs).length = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [reflectSymbols, ih]
+
 end NoemaBridge.Algebra
