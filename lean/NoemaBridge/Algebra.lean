@@ -520,4 +520,45 @@ theorem unitDeterminantDenominator (a b c d p q : Int)
 theorem denominatorSumExclusion (b d n extra : Int)
     (h : n < b+d) (he : 0 ≤ extra) : n < b+d+extra := by omega
 
+
+/-- Strict pair inversion count for a finite abstract integer word. -/
+def headInversions (x : Int) : List Int → Nat
+  | [] => 0
+  | y :: ys => (if y < x then 1 else 0) + headInversions x ys
+
+def strictInversionCount : List Int → Nat
+  | [] => 0
+  | x :: xs => headInversions x xs + strictInversionCount xs
+
+/-- Any unchanged preceding symbol sees the same number of smaller
+    suffix symbols after an adjacent exchange. -/
+theorem headInversionsAdjacentSwap (x a b : Int) (pre tail : List Int) :
+    headInversions x (pre.append (a :: b :: tail)) =
+      headInversions x (pre.append (b :: a :: tail)) := by
+  induction pre with
+  | nil =>
+    simp only [List.append, headInversions]
+    omega
+  | cons y ys ih =>
+    simp only [List.append, headInversions]
+    rw [ih]
+
+/-- Swapping adjacent increasing distinct symbols adds exactly one
+    strict inversion, independent of the symbols before and after.
+    This algebraic lemma is the parity-changing step of the pairing
+    argument; it does not formalize the full multiset enumeration. -/
+theorem adjacentSwapAddsOne (a b : Int) (h : a < b) (pre tail : List Int) :
+    strictInversionCount (pre.append (a :: b :: tail)) + 1 =
+      strictInversionCount (pre.append (b :: a :: tail)) := by
+  induction pre with
+  | nil =>
+    have hba : ¬ b < a := by omega
+    simp only [List.append, strictInversionCount, headInversions,
+      h, hba, if_true, if_false]
+    omega
+  | cons x xs ih =>
+    simp only [List.append, strictInversionCount]
+    rw [headInversionsAdjacentSwap x a b xs tail]
+    omega
+
 end NoemaBridge.Algebra
