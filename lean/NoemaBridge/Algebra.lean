@@ -561,4 +561,37 @@ theorem adjacentSwapAddsOne (a b : Int) (h : a < b) (pre tail : List Int) :
     rw [headInversionsAdjacentSwap x a b xs tail]
     omega
 
+
+/-- Reflection across the endpoints of a finite interval of positions. -/
+def mirrorPosition (n i : Nat) : Nat := n - 1 - i
+
+/-- A position in the interval stays in the interval under reflection. -/
+theorem mirrorPositionBound (n i : Nat) (h : i < n) :
+    mirrorPosition n i < n := by
+  unfold mirrorPosition
+  omega
+
+/-- Applying the same reflection twice returns the original position. -/
+theorem mirrorPositionInvolutive (n i : Nat) (h : i < n) :
+    mirrorPosition n (mirrorPosition n i) = i := by
+  unfold mirrorPosition
+  omega
+
+/-- The fixed-point equation is exactly the midpoint equation.
+    This is a local reflection-cycle fact, not the full Burnside formula. -/
+theorem mirrorPositionFixed (n i : Nat) (h : i < n) :
+    mirrorPosition n i = i ↔ 2*i+1 = n := by
+  unfold mirrorPosition
+  omega
+
+theorem mirrorEvenNoFixed (m i : Nat) (h : i < 2*m) :
+    mirrorPosition (2*m) i ≠ i := by
+  unfold mirrorPosition
+  omega
+
+theorem mirrorOddUniqueFixed (m i : Nat) (h : i < 2*m+1) :
+    mirrorPosition (2*m+1) i = i ↔ i = m := by
+  unfold mirrorPosition
+  omega
+
 end NoemaBridge.Algebra
