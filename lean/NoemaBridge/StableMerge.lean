@@ -28,8 +28,9 @@ theorem occurrences_append (a : Item) (xs ys : List Item) :
   induction xs with
   | nil => simp [occurrences]
   | cons x xs ih =>
-    simp only [List.cons_append, occurrences, ih]
-    omega
+    change (if x = a then 1 else 0) + occurrences a (xs ++ ys) =
+      ((if x = a then 1 else 0) + occurrences a xs) + occurrences a ys
+    rw [ih] <;> omega
 
 /-- Exact length conservation for every fuel budget, including zero. -/
 theorem mergeFuel_length (fuel : Nat) (xs ys : List Item) :
