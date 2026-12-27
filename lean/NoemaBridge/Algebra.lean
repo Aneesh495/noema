@@ -353,4 +353,39 @@ theorem finiteVariationSubdivisionWitness :
     finiteSignVariation [5,4,8] = 0 ∧
     finiteSignVariation [5,-2,2] = 2 := by decide
 
+
+
+/-- Moving one integer unit from a to b conserves their sum. -/
+theorem finiteUnitTransferMass (a b : Int) :
+    (a-1) + (b+1) = a+b := by omega
+
+/-- A genuine equalizing unit transfer strictly decreases the squared sum.
+    The separation hypothesis is essential; adjacent entries merely swap. -/
+theorem finiteUnitTransferSquareDrop (a b : Int) (h : b+2 ≤ a) :
+    (a-1)*(a-1)+(b+1)*(b+1) < a*a+b*b := by
+  simp only [Int.sub_mul, Int.mul_sub, Int.add_mul, Int.mul_add, Int.mul_one, Int.one_mul]
+  omega
+
+/-- Exact finite sums of positive parts, over abstract integer samples. -/
+def finiteHingeSum (t : Int) (xs : List Int) : Int :=
+  (xs.map (fun x => max 0 (x-t))).foldl (· + ·) 0
+
+def finiteSquareSum (xs : List Int) : Int :=
+  (xs.map (fun x => x*x)).foldl (· + ·) 0
+
+/-- Same mass and same squared mass, but opposite hinge inequalities.
+    This refutes inference of dominance from those two observations. -/
+theorem finiteEqualSquaresHingeCrossing :
+    ([0,3,3] : List Int).foldl (· + ·) 0 =
+      ([1,1,4] : List Int).foldl (· + ·) 0 ∧
+    finiteSquareSum [0,3,3] = finiteSquareSum [1,1,4] ∧
+    finiteHingeSum 1 [0,3,3] > finiteHingeSum 1 [1,1,4] ∧
+    finiteHingeSum 3 [0,3,3] < finiteHingeSum 3 [1,1,4] := by decide
+
+/-- Even a strictly larger squared sum need not give dominance. -/
+theorem finiteLargerSquaresHingeCrossing :
+    finiteSquareSum [1,1,5] > finiteSquareSum [0,3,4] ∧
+    finiteHingeSum 1 [1,1,5] < finiteHingeSum 1 [0,3,4] ∧
+    finiteHingeSum 3 [1,1,5] > finiteHingeSum 3 [0,3,4] := by decide
+
 end NoemaBridge.Algebra
