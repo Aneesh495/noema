@@ -29,6 +29,8 @@ jobs:
           lake-package-directory: lean
           auto-config: false
           build: true
+      - name: Check the exact separated-count dominance theorem
+        run: cd lean && lake env lean NoemaBridge/SeparatedCount.lean
       - name: Verify detached native stable-merge study
         run: |
           set -eu
