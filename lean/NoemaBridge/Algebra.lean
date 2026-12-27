@@ -388,4 +388,23 @@ theorem finiteLargerSquaresHingeCrossing :
     finiteHingeSum 1 [1,1,5] < finiteHingeSum 1 [0,3,4] ∧
     finiteHingeSum 3 [1,1,5] > finiteHingeSum 3 [0,3,4] := by decide
 
+/-- Altering a polynomial by a multiple of a factor vanishing at an
+    observed point preserves its observed value, for arbitrary integers. -/
+theorem finiteSampleVanishingPerturbation (base multiplier factor : Int)
+    (h : factor = 0) : base + multiplier * factor = base := by
+  simp [h]
+
+/-- A quadratic and its degree-four perturbation agree on the four
+    consecutive sample points but differ at the fifth. Scaling the
+    integer expression by 24 avoids rational arithmetic. -/
+def scaledQuadraticSample (x : Int) : Int := 12*x*x - 60*x + 24
+
+def scaledPerturbedSample (x : Int) : Int :=
+  scaledQuadraticSample x + x*(x-1)*(x-2)*(x-3)
+
+theorem finiteSamplePrefixDoesNotDetermineTail :
+    ([0,1,2,3] : List Int).map scaledQuadraticSample =
+      ([0,1,2,3] : List Int).map scaledPerturbedSample ∧
+    scaledQuadraticSample 4 = -24 ∧ scaledPerturbedSample 4 = 0 := by decide
+
 end NoemaBridge.Algebra
