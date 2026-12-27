@@ -407,4 +407,32 @@ theorem finiteSamplePrefixDoesNotDetermineTail :
       ([0,1,2,3] : List Int).map scaledPerturbedSample ∧
     scaledQuadraticSample 4 = -24 ∧ scaledPerturbedSample 4 = 0 := by decide
 
+/-- For six symbols, periods three and four force a single equality class.
+    This proof works over any symbol type, not just a binary alphabet. -/
+theorem periodThreeFourSix {α : Type} (a b c d e f : α)
+    (h03 : a = d) (h14 : b = e) (h25 : c = f)
+    (h04 : a = e) (h15 : b = f) :
+    a = b ∧ b = c ∧ c = d ∧ d = e ∧ e = f := by
+  have hab : a = b := h04.trans h14.symm
+  have hbc : b = c := h15.trans h25.symm
+  exact ⟨hab, hbc, (hab.trans hbc).symm.trans h03,
+    h03.symm.trans h04, h14.symm.trans h15⟩
+
+/-- One symbol shorter, the same period equalities allow a nonconstant
+    word: 0,0,1,0,0. This is a concrete sharpness counterexample. -/
+theorem periodThreeFourFiveCounterexample :
+    ∃ a b c d e : Bool, a = d ∧ b = e ∧ a = e ∧ a ≠ c := by
+  exact ⟨false, false, true, false, false, rfl, rfl, rfl, by decide⟩
+
+/-- At length eight, periods four and six force period two, not period
+    one: even and odd symbol classes each become connected. -/
+theorem periodFourSixEight {α : Type} (a b c d e f g h : α)
+    (h04 : a = e) (h15 : b = f) (h26 : c = g) (h37 : d = h)
+    (h06 : a = g) (h17 : b = h) :
+    a = c ∧ b = d ∧ c = e ∧ d = f ∧ e = g ∧ f = h := by
+  have hac : a = c := h06.trans h26.symm
+  have hbd : b = d := h17.trans h37.symm
+  exact ⟨hac, hbd, hac.symm.trans h04, hbd.symm.trans h15,
+    h04.symm.trans h06, h15.symm.trans h17⟩
+
 end NoemaBridge.Algebra
