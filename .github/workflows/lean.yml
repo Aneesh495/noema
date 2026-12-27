@@ -29,6 +29,20 @@ jobs:
           lake-package-directory: lean
           auto-config: false
           build: true
+      - name: Verify detached native stable-merge study
+        run: |
+          set -eu
+          (cd lean && lake env lean NoemaBridge/StableMergeCorpus.lean)
+          python3 lean/study/stable-merge/package.py "$RUNNER_TEMP/stable-a.zip"
+          python3 lean/study/stable-merge/package.py "$RUNNER_TEMP/stable-b.zip"
+          cmp "$RUNNER_TEMP/stable-a.zip" "$RUNNER_TEMP/stable-b.zip"
+          python3 -m zipfile -e "$RUNNER_TEMP/stable-a.zip" "$RUNNER_TEMP/stable-installed"
+          cd "$RUNNER_TEMP/stable-installed"
+          python3 package.py "$RUNNER_TEMP/stable-relocated.zip"
+          cmp "$RUNNER_TEMP/stable-a.zip" "$RUNNER_TEMP/stable-relocated.zip"
+          sha256sum "$RUNNER_TEMP/stable-a.zip"
+          wc -c "$RUNNER_TEMP/stable-a.zip"
+          lake build
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
