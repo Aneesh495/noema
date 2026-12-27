@@ -475,4 +475,31 @@ theorem reflectSymbolsLength (xs : List Int) :
   | nil => rfl
   | cons x xs ih => simp [reflectSymbols, ih]
 
+
+/-- The two-coordinate subset transform has coefficients f(empty),
+    f(singleton)-f(empty) and the signed top interaction. -/
+def subsetInteraction (empty left right both : Int) : Int :=
+  both - left - right + empty
+
+/-- Replaying the lower Boolean-lattice transform reconstructs the top
+    coordinate exactly. This is an algebraic identity for arbitrary integers. -/
+theorem subsetInteractionReplay (a b c d : Int) :
+    a + (b-a) + (c-a) + subsetInteraction a b c d = d := by
+  unfold subsetInteraction
+  omega
+
+/-- All nonnegative coefficients imply the four covering-edge inequalities
+    for the two-coordinate lattice. -/
+theorem nonnegativeSubsetCoefficientsMonotone (a b c d : Int)
+    (hb : 0 ≤ b-a) (hc : 0 ≤ c-a) (hd : 0 ≤ subsetInteraction a b c d) :
+    a ≤ b ∧ a ≤ c ∧ b ≤ d ∧ c ≤ d := by
+  unfold subsetInteraction at hd
+  exact ⟨by omega, by omega, by omega, by omega⟩
+
+/-- The converse fails: the Boolean OR truth table is monotone but has
+    signed top interaction -1. This is the smallest nontrivial witness. -/
+theorem monotoneSubsetNegativeInteraction :
+    (0 : Int) ≤ 1 ∧ (0 : Int) ≤ 1 ∧ (1 : Int) ≤ 1 ∧ (1 : Int) ≤ 1 ∧
+      subsetInteraction 0 1 1 1 = -1 := by decide
+
 end NoemaBridge.Algebra
