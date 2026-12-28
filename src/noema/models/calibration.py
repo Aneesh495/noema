@@ -9,6 +9,32 @@ from typing import Sequence
 from noema.conformal_rank import bounded_conformal_threshold
 
 
+_INTEGER_LABELS = (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
+
+
+def _probability_rows(probs: torch.Tensor, *, allow_empty: bool = False) -> None:
+    if probs.ndim != 2 or probs.shape[1] == 0 or (not allow_empty and probs.shape[0] == 0):
+        raise ValueError("probabilities must be a nonempty row matrix")
+    if not torch.is_floating_point(probs):
+        raise ValueError("probabilities must be floating-point")
+    if not torch.isfinite(probs).all() or (probs < 0).any() or (probs > 1).any():
+        raise ValueError("invalid probability entries")
+    sums = probs.sum(dim=-1)
+    tolerance = max(1e-6, 4 * torch.finfo(probs.dtype).eps)
+    if not torch.allclose(sums, torch.ones_like(sums), atol=tolerance, rtol=0):
+        raise ValueError("probabilities must sum to one per row")
+
+
+def _class_targets(probs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    if targets.shape != (probs.shape[0],) or targets.dtype not in _INTEGER_LABELS:
+        raise ValueError("targets must be one integer class per row")
+    if targets.device != probs.device:
+        raise ValueError("targets and probabilities must share a device")
+    if (targets < 0).any() or (targets >= probs.shape[1]).any():
+        raise ValueError("target class outside probability rows")
+    return targets.long()
+
+
 @dataclass(frozen=True)
 class CalibrationMetrics:
     """Quantitative metrics evaluating prediction calibration and confidence alignment."""
@@ -62,6 +88,10 @@ class TemperatureCalibrator(nn.Module):
         num_bins: int = 15,
     ) -> tuple[float, float, float]:
         """Compute Expected Calibration Error (ECE), Max Calibration Error (MCE), and Brier Score."""
+        _probability_rows(probs)
+        targets = _class_targets(probs, targets)
+        if type(num_bins) is not int or num_bins <= 0:
+            raise ValueError("num_bins must be a positive integer")
         confidences, predictions = torch.max(probs, dim=-1)
         accuracies = predictions.eq(targets)
 
@@ -101,6 +131,8 @@ class ConformalTacticPredictor:
 
     def calibrate(self, val_probs: torch.Tensor, val_targets: torch.Tensor) -> float:
         """Compute non-conformity quantile on calibration set."""
+        _probability_rows(val_probs)
+        val_targets = _class_targets(val_probs, val_targets)
         n = val_probs.shape[0]
         # Non-conformity score: 1.0 - true_class_probability
         true_probs = val_probs[torch.arange(n, device=val_probs.device), val_targets]
@@ -115,6 +147,7 @@ class ConformalTacticPredictor:
 
     def predict_set(self, test_probs: torch.Tensor) -> list[list[int]]:
         """Generate prediction sets for candidate tactic choices ensuring coverage guarantee."""
+        _probability_rows(test_probs, allow_empty=True)
         sets: list[list[int]] = []
         # Score for any class k is 1.0 - p_k <= threshold  <=>  p_k >= 1.0 - threshold
 
