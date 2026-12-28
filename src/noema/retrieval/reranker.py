@@ -70,6 +70,29 @@ class PremiseCrossEncoder(nn.Module):
         return logits
 
 
+
+# Bound padded attention work per forward, with one unusually long example
+# still permitted to run alone. This is a shape budget, not a byte estimate.
+_RERANK_ATTENTION_CELLS = 262_144
+
+
+def _rerank_batches(lengths: list[int]) -> list[list[int]]:
+    if len(lengths) * max(lengths) ** 2 <= _RERANK_ATTENTION_CELLS:
+        return [list(range(len(lengths)))]
+    batches: list[list[int]] = []
+    batch: list[int] = []
+    for i in sorted(range(len(lengths)), key=lengths.__getitem__):
+        width = max(1, lengths[i])
+        if batch and ((len(batch) + 1) * width**2 > _RERANK_ATTENTION_CELLS
+                      or width > 2 * max(1, lengths[batch[0]])):
+            batches.append(batch)
+            batch = []
+        batch.append(i)
+    if batch:
+        batches.append(batch)
+    return batches
+
+
 class PremiseReranker:
     """Manages cross-encoder scoring and reranking over candidate premises."""
 
@@ -97,7 +120,6 @@ class PremiseReranker:
 
         self.model.eval()
         batch_tokens = []
-        max_len = 0
 
         # Construct concatenated joint strings: "⊢ goal_target [SEP] premise_type"
         for p in candidate_premises:
@@ -106,23 +128,26 @@ class PremiseReranker:
             if len(ids) > self.max_seq_len:
                 ids = ids[: self.max_seq_len]
             batch_tokens.append(ids)
-            max_len = max(max_len, len(ids))
 
-        # Pad batch
-        bsz = len(batch_tokens)
-        input_ids = torch.full((bsz, max_len), self.tokenizer.pad_token_id, dtype=torch.long, device=self.device)
-        attn_mask = torch.zeros((bsz, max_len), dtype=torch.float32, device=self.device)
-
-        for i, ids in enumerate(batch_tokens):
-            input_ids[i, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=self.device)
-            attn_mask[i, : len(ids)] = 1.0
-
-        with torch.no_grad():
-            logits = self.model(input_ids, attention_mask=attn_mask)
-            scores = torch.sigmoid(logits).cpu().tolist()
-
-        if isinstance(scores, float):
-            scores = [scores]
+        # Length buckets retain each item's original token positions and mask;
+        # restore scores by original candidate index before stable ranking.
+        scores = [0.0] * len(batch_tokens)
+        for indexes in _rerank_batches([len(ids) for ids in batch_tokens]):
+            max_len = max(len(batch_tokens[i]) for i in indexes)
+            bsz = len(indexes)
+            input_ids = torch.full((bsz, max_len), self.tokenizer.pad_token_id, dtype=torch.long, device=self.device)
+            attn_mask = torch.zeros((bsz, max_len), dtype=torch.float32, device=self.device)
+            for row, i in enumerate(indexes):
+                ids = batch_tokens[i]
+                input_ids[row, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=self.device)
+                attn_mask[row, : len(ids)] = 1.0
+            with torch.no_grad():
+                logits = self.model(input_ids, attention_mask=attn_mask)
+                batch_scores = torch.sigmoid(logits).cpu().tolist()
+            if isinstance(batch_scores, float):
+                batch_scores = [batch_scores]
+            for i, score in zip(indexes, batch_scores, strict=True):
+                scores[i] = score
 
         scored: list[ScoredPremise] = []
         for i, p in enumerate(candidate_premises):
