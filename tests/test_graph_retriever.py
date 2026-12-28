@@ -70,3 +70,40 @@ def test_hybrid_ranking_filters_circular_dependencies():
     # downstream_lemma must be filtered to prevent circular proof reasoning
     assert "downstream_lemma" not in ranked_names
     assert "target_conjecture" not in ranked_names
+
+
+def test_replacing_dependencies_updates_reverse_edges_and_cycle_detection():
+    graph = PremiseDependencyGraph()
+    graph.add_premise("middle", dependencies=["target"])
+    graph.add_premise("target", "Actual.Module", dependencies=[])
+    graph.add_premise("leaf", dependencies=["middle"])
+    assert graph.nodes["target"].module == "Actual.Module"
+    graph.add_premise("middle", dependencies=["leaf", "leaf"])
+    assert graph.nodes["middle"].dependencies == ["leaf"]
+    assert graph.nodes["target"].dependents == []
+    assert graph.has_circular_dependency()
+    graph.add_premise("middle", dependencies=[])
+    assert graph.nodes["leaf"].dependents == []
+    assert not graph.has_circular_dependency()
+    graph.add_premise("target", dependencies=["middle"])
+    assert graph.nodes["target"].module == "Actual.Module"
+    assert graph.transitive_dependencies("target") == {"middle"}
+
+
+def test_hybrid_ranking_excludes_entire_target_dependent_closure():
+    graph = PremiseDependencyGraph()
+    graph.add_premise("target", dependencies=["safe"])
+    graph.add_premise("direct", dependencies=["target"])
+    graph.add_premise("indirect", dependencies=["direct"])
+    graph.add_premise("diamond", dependencies=["direct", "indirect"])
+    graph.add_premise("safe")
+    graph.add_premise("unrelated")
+    retriever = PersonalizedPageRankRetriever(graph)
+    scores = {name: 1.0 for name in graph.nodes}
+    ranked = retriever.rank_premises(scores, target_conjecture="target", top_k=20)
+    assert {name for name, _ in ranked} == {"safe", "unrelated"}
+
+    # Updating a declaration removes the old edge and its descendants become eligible.
+    graph.add_premise("direct", dependencies=["safe"])
+    ranked = retriever.rank_premises(scores, target_conjecture="target", top_k=20)
+    assert {name for name, _ in ranked} == {"safe", "direct", "indirect", "diamond", "unrelated"}
