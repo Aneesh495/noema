@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Sequence
 from noema.contracts.theorems import TheoremSpec
+from noema.corpus.contamination import ContaminationAuditor
 from noema.formal.checker import IndependentChecker
 
 
@@ -110,6 +111,10 @@ class ProofHorizonExtrapolator:
             for i in range(problems_per_depth):
                 thm, _ = self.generate_depth_chain_theorem(depth=d, idx=i)
                 solved, iters, wall_time = prover_fn(thm)
+                if (type(solved) is not bool or type(iters) is not int or iters < 0
+                        or type(wall_time) not in (int, float)
+                        or not math.isfinite(wall_time) or wall_time < 0):
+                    raise ValueError("Invalid prover measurement: expected bool, nonnegative integer iterations, finite nonnegative seconds")
                 if solved:
                     solved_count += 1
                 total_iters += iters
@@ -170,10 +175,20 @@ class CombinatorialTransferEvaluator:
         """Execute in-domain and out-of-domain evaluation and calculate transfer gap."""
         if not self.in_theorems or not self.ood_theorems:
             raise ValueError("Both transfer evaluation domains require nonempty theorem sets")
-        in_solved = sum(1 for t in self.in_theorems if prover_fn(t))
+        clean, collisions = ContaminationAuditor.audit_splits(self.in_theorems, self.ood_theorems)
+        if not clean:
+            raise ValueError(f"Transfer evaluation domains overlap: {collisions}")
+
+        def solved(theorem: TheoremSpec) -> bool:
+            result = prover_fn(theorem)
+            if type(result) is not bool:
+                raise ValueError("Transfer prover must return a boolean verdict")
+            return result
+
+        in_solved = sum(1 for t in self.in_theorems if solved(t))
         in_pass = in_solved / len(self.in_theorems)
 
-        ood_solved = sum(1 for t in self.ood_theorems if prover_fn(t))
+        ood_solved = sum(1 for t in self.ood_theorems if solved(t))
         ood_pass = ood_solved / len(self.ood_theorems)
 
         gap = max(0.0, in_pass - ood_pass)
