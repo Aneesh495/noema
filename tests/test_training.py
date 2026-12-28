@@ -165,3 +165,19 @@ def test_expert_iteration_admission_and_rejection():
     _, summary3 = engine.process_discovered_proofs(eval_candidates)
     assert summary3.accepted_proofs == 0
     assert summary3.rejected_proofs == 1
+
+
+def test_all_padding_token_objective_is_finite_and_differentiable():
+    logits = torch.randn(2, 3, 17, dtype=torch.float64, requires_grad=True)
+    losses = JointLoss()(
+        torch.zeros(2, 4, dtype=torch.float64),
+        torch.tensor([0, 1]),
+        torch.full((2, 1), 0.5, dtype=torch.float64),
+        torch.ones(2, 1, dtype=torch.float64),
+        token_logits=logits,
+        token_targets=torch.zeros(2, 3, dtype=torch.long),
+    )
+    assert losses["token_loss"].item() == 0.0
+    assert torch.isfinite(losses["total_loss"])
+    losses["total_loss"].backward()
+    assert torch.equal(logits.grad, torch.zeros_like(logits))
