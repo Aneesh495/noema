@@ -92,12 +92,15 @@ class TemperatureCalibrator(nn.Module):
         targets = _class_targets(probs, targets)
         if type(num_bins) is not int or num_bins <= 0:
             raise ValueError("num_bins must be a positive integer")
+        # Work with the represented probabilities in binary64, including
+        # bin boundaries and accumulation, rather than default float32.
+        probs = probs.to(torch.float64)
         confidences, predictions = torch.max(probs, dim=-1)
         accuracies = predictions.eq(targets)
 
-        bin_boundaries = torch.linspace(0, 1, num_bins + 1, device=probs.device)
-        ece = torch.zeros(1, device=probs.device)
-        mce = torch.zeros(1, device=probs.device)
+        bin_boundaries = torch.arange(num_bins + 1, device=probs.device, dtype=probs.dtype) / num_bins
+        ece = torch.zeros(1, device=probs.device, dtype=probs.dtype)
+        mce = torch.zeros(1, device=probs.device, dtype=probs.dtype)
 
         n_samples = probs.shape[0]
 
@@ -106,13 +109,13 @@ class TemperatureCalibrator(nn.Module):
             bin_upper = bin_boundaries[i + 1]
 
             in_bin = (confidences > bin_lower) & (confidences <= bin_upper)
-            prop_in_bin = in_bin.float().mean()
+            prop_in_bin = in_bin.to(probs.dtype).mean()
 
             if prop_in_bin.item() > 0:
-                acc_in_bin = accuracies[in_bin].float().mean()
+                acc_in_bin = accuracies[in_bin].to(probs.dtype).mean()
                 conf_in_bin = confidences[in_bin].mean()
                 gap = torch.abs(acc_in_bin - conf_in_bin)
-                ece += gap * (in_bin.sum().float() / n_samples)
+                ece += gap * (in_bin.sum().to(probs.dtype) / n_samples)
                 mce = torch.maximum(mce, gap)
 
         # Brier Score: 1/N * sum (p_i - y_i)^2
