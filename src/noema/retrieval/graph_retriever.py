@@ -23,11 +23,17 @@ class PremiseDependencyGraph:
 
     def add_premise(self, name: str, module: str = "", dependencies: Sequence[str] | None = None) -> None:
         """Register a lemma and its declared upstream dependency axioms/lemmas."""
-        deps = list(dependencies or [])
+        deps = list(dict.fromkeys(dependencies or []))
         if name not in self.nodes:
             self.nodes[name] = PremiseNode(name=name, module=module, dependencies=deps)
         else:
-            self.nodes[name].dependencies = deps
+            node = self.nodes[name]
+            for old in node.dependencies:
+                if old not in deps and name in self.nodes[old].dependents:
+                    self.nodes[old].dependents.remove(name)
+            node.dependencies = deps
+            if module:
+                node.module = module
 
         for d in deps:
             if d not in self.nodes:
@@ -139,9 +145,15 @@ class PersonalizedPageRankRetriever:
         # Disallow circular premises that depend on the target conjecture
         forbidden: set[str] = set()
         if target_conjecture and target_conjecture in self.graph.nodes:
-            # Avoid using anything that depends on target
-            forbidden = set(self.graph.nodes[target_conjecture].dependents)
-            forbidden.add(target_conjecture)
+            # Traverse the entire reverse closure, not just immediate users.
+            forbidden = {target_conjecture}
+            pending = [target_conjecture]
+            while pending:
+                name = pending.pop()
+                for dependent in self.graph.nodes[name].dependents:
+                    if dependent not in forbidden:
+                        forbidden.add(dependent)
+                        pending.append(dependent)
 
         max_dense = max(dense_scores.values()) if dense_scores else 1.0
         max_dense = max(max_dense, 1e-8)
