@@ -86,22 +86,35 @@ class LexicalRetriever:
             return []
 
         scores: Counter[str] = Counter()
+        repeated = Counter(query_tokens)
+        # Query-local memoization of invariant term/document scores. Replay
+        # additions in the original token and posting order; multiplying by a
+        # term count instead would change floating rounding and tie ordering.
+        cached: dict[str, list[tuple[str, float]]] = {}
         for term in query_tokens:
             if term not in self.idf:
                 continue
-            idf_val = self.idf[term]
-            postings = self.inverted_index.get(term, [])
-            for doc_name in postings:
+            if term in cached:
+                for doc_name, score in cached[term]:
+                    scores[doc_name] += score
+                continue
+            remember = [] if repeated[term] > 1 else None
+            for doc_name in self.inverted_index.get(term, []):
                 if eligible_filter is not None and doc_name not in eligible_filter:
                     continue
-                tf = self.doc_term_freqs[doc_name][term]
-                doc_len = self.doc_lens[doc_name]
-                
-                # BM25 term weighting
-                numerator = tf * (self.k1 + 1.0)
-                denominator = tf + self.k1 * (1.0 - self.b + self.b * (doc_len / self.avg_doc_len))
-                score = idf_val * (numerator / denominator)
+                score = self._term_score(term, doc_name)
                 scores[doc_name] += score
+                if remember is not None:
+                    remember.append((doc_name, score))
+            if remember is not None:
+                cached[term] = remember
 
         ranked = scores.most_common(top_k)
         return ranked
+
+    def _term_score(self, term: str, doc_name: str) -> float:
+        tf = self.doc_term_freqs[doc_name][term]
+        doc_len = self.doc_lens[doc_name]
+        numerator = tf * (self.k1 + 1.0)
+        denominator = tf + self.k1 * (1.0 - self.b + self.b * (doc_len / self.avg_doc_len))
+        return self.idf[term] * (numerator / denominator)
