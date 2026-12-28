@@ -176,8 +176,12 @@ class CombinatorialTransferEvaluator:
         if not self.in_theorems or not self.ood_theorems:
             raise ValueError("Both transfer evaluation domains require nonempty theorem sets")
         clean, collisions = ContaminationAuditor.audit_splits(self.in_theorems, self.ood_theorems)
-        if not clean:
-            raise ValueError(f"Transfer evaluation domains overlap: {collisions}")
+        # The existing declaration hash includes module and name. A renamed
+        # but literally identical statement must not count as unseen transfer.
+        in_text = {t.statement.strip() for t in self.in_theorems}
+        literal_collisions = sum(t.statement.strip() in in_text for t in self.ood_theorems)
+        if not clean or literal_collisions:
+            raise ValueError(f"Transfer evaluation domains overlap: {collisions}; literal statements: {literal_collisions}")
 
         def solved(theorem: TheoremSpec) -> bool:
             result = prover_fn(theorem)
