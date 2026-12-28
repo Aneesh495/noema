@@ -115,3 +115,30 @@ def test_vector_partition_invalid_rows_and_group_relabeling():
         vector_brier_partition(p*0.5,y,torch.tensor([0,0,1]))
     with pytest.raises(ValueError):
         vector_brier_partition(p,y,torch.tensor([0.0,0.0,1.0]))
+
+
+def test_calibration_rejects_invalid_distribution_and_empty_metric_batch():
+    labels = torch.tensor([0])
+    for invalid in [torch.tensor([[0.8, 0.8]]), torch.tensor([[float("nan"), 0.5]]),
+                    torch.tensor([[-0.1, 1.1]])]:
+        with pytest.raises(ValueError):
+            TemperatureCalibrator.compute_ece(invalid, labels)
+    with pytest.raises(ValueError):
+        TemperatureCalibrator.compute_ece(torch.empty(0, 2), torch.empty(0, dtype=torch.long))
+    with pytest.raises(ValueError):
+        TemperatureCalibrator.compute_ece(torch.tensor([[0.6, 0.4]]), labels, num_bins=0)
+
+
+def test_conformal_calibration_rejects_invalid_rows_without_replacing_threshold():
+    predictor = ConformalTacticPredictor(alpha=0.5)
+    valid = torch.tensor([[0.9, 0.1], [0.8, 0.2]], dtype=torch.float64)
+    labels = torch.tensor([0, 0])
+    threshold = predictor.calibrate(valid, labels)
+    with pytest.raises(ValueError):
+        predictor.calibrate(torch.tensor([[0.8, 0.8], [0.8, 0.2]]), labels)
+    assert predictor.quantile_threshold == threshold
+    with pytest.raises(ValueError):
+        predictor.calibrate(valid, labels.reshape(2, 1))
+    with pytest.raises(ValueError):
+        predictor.predict_set(torch.tensor([[float("nan"), 0.5]]))
+    assert predictor.predict_set(torch.empty(0, 2)) == []
