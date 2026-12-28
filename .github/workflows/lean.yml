@@ -57,3 +57,4 @@ jobs:
           ELAN_TOOLCHAIN=$(cat lean/lean-toolchain)
           export ELAN_TOOLCHAIN
           python -m pytest tests/ --timeout=120
+          python -m pytest tests/test_reranker.py -k bounded_attention -v -s --timeout=120
