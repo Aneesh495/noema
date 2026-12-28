@@ -106,7 +106,7 @@ def test_premise_index_and_recall_evaluation():
     assert recall_stats["recall@2"] == 1.0
 
 
-def test_repeated_bm25_terms_reuse_scores_without_changing_rank_or_rounding():
+def test_repeated_bm25_terms_reuse_scores_without_changing_rank_or_rounding(capfd):
     from collections import Counter
     from time import perf_counter
     import sys
@@ -173,5 +173,6 @@ def test_repeated_bm25_terms_reuse_scores_without_changing_rank_or_rounding():
         assert got == expected
     assert engine.calls < old_count / 10
     old_times.sort(); new_times.sort()
-    sys.stderr.write(f"Repeated BM25: {old_count} -> {engine.calls} invariant scores; raw paired medians "
+    with capfd.disabled():
+        sys.stderr.write(f"Repeated BM25: {old_count} -> {engine.calls} invariant scores; raw paired medians "
         f"{old_times[2]*1000:.3f} -> {new_times[2]*1000:.3f} ms; rankings and scores identical\n")
