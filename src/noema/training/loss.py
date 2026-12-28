@@ -7,6 +7,27 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+
+def _token_cross_entropy(logits: torch.Tensor, targets: torch.Tensor, pad: int) -> torch.Tensor:
+    """Reduce over active targets only; sparse CPU batches skip padded rows."""
+    flat = logits.reshape(-1, logits.shape[-1])
+    labels = targets.reshape(-1)
+    if flat.shape[0] != labels.numel():
+        raise ValueError("Token logits and targets must have matching row counts")
+    active = labels != pad
+    if flat.device.type == "cpu":
+        count = int(active.sum())
+        if count == 0:
+            # Empty differentiable slice cannot read poisoned/irrelevant pads.
+            return flat[:0].sum()
+        if count * 2 <= labels.numel():
+            return F.cross_entropy(flat[active], labels[active])
+        return F.cross_entropy(flat, labels, ignore_index=pad)
+    # Preserve the existing dense-device kernel, without a CPU synchronization
+    # or an all-padding mean (which is undefined). No GPU speed claim.
+    return F.cross_entropy(flat, labels, ignore_index=pad, reduction="sum") / active.sum().clamp_min(1)
+
+
 class JointLoss(nn.Module):
     """Multi-task objective combining tactic policy prediction, premise selection, and censored value estimation."""
 
@@ -44,13 +65,7 @@ class JointLoss(nn.Module):
         # 2. Token-level policy loss if provided (ignoring pad_token_id)
         token_loss = torch.tensor(0.0, device=tactic_class_logits.device)
         if token_logits is not None and token_targets is not None:
-            # Flatten [B, T, V] -> [B*T, V] and [B, T] -> [B*T]
-            B, T, V = token_logits.shape
-            token_loss = F.cross_entropy(
-                token_logits.view(B * T, V),
-                token_targets.view(B * T),
-                ignore_index=self.pad_token_id,
-            )
+            token_loss = _token_cross_entropy(token_logits, token_targets, self.pad_token_id)
 
         policy_loss = class_loss + (0.5 * token_loss if token_logits is not None else 0.0)
 

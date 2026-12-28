@@ -181,3 +181,54 @@ def test_all_padding_token_objective_is_finite_and_differentiable():
     assert torch.isfinite(losses["total_loss"])
     losses["total_loss"].backward()
     assert torch.equal(logits.grad, torch.zeros_like(logits))
+
+
+def test_compact_token_loss_matches_dense_loss_and_gradients():
+    from noema.training.loss import _token_cross_entropy
+    import torch.nn.functional as F
+
+    generator = torch.Generator().manual_seed(391)
+    base = torch.randn(3, 13, 31, generator=generator, dtype=torch.float64)
+    for stride in [1, 2, 4, 11]:
+        targets = torch.randint(1, 31, (3, 13), generator=generator)
+        targets.reshape(-1)[torch.arange(39) % stride != 0] = 0
+        a = base.clone().requires_grad_()
+        b = base.clone().requires_grad_()
+        old = F.cross_entropy(a.reshape(-1, 31), targets.reshape(-1), ignore_index=0)
+        new = _token_cross_entropy(b, targets, 0)
+        old.backward()
+        new.backward()
+        torch.testing.assert_close(old, new, rtol=1e-12, atol=1e-12)
+        torch.testing.assert_close(a.grad, b.grad, rtol=1e-12, atol=1e-12)
+        assert torch.equal(b.grad[targets == 0], torch.zeros_like(b.grad[targets == 0]))
+    transposed = base.transpose(0, 1).requires_grad_()
+    transposed_targets = torch.ones(13, 3, dtype=torch.long)
+    assert torch.isfinite(_token_cross_entropy(transposed, transposed_targets, 0))
+
+
+def test_compact_token_loss_paired_cpu_work(capsys):
+    from noema.training.loss import _token_cross_entropy
+    import torch.nn.functional as F
+    import time
+    import statistics
+
+    generator = torch.Generator().manual_seed(921)
+    logits = torch.randn(16, 128, 512, generator=generator)
+    for stride in [1, 4, 16]:
+        targets = torch.ones(16, 128, dtype=torch.long)
+        targets.reshape(-1)[torch.arange(2048) % stride != 0] = 0
+        def baseline():
+            return F.cross_entropy(logits.reshape(-1, 512), targets.reshape(-1), ignore_index=0)
+        def compact():
+            return _token_cross_entropy(logits, targets, 0)
+        torch.testing.assert_close(baseline(), compact())
+        times = [[], []]
+        for index in range(5):
+            for side in ([0, 1] if index % 2 == 0 else [1, 0]):
+                start = time.perf_counter()
+                value = (baseline, compact)[side]()
+                times[side].append((time.perf_counter() - start) * 1000)
+                assert torch.isfinite(value)
+        with capsys.disabled():
+            print(f"CPU token CE rows 2048 -> {int((targets != 0).sum())}, matched loss: "
+                  f"{statistics.median(times[0]):.3f} -> {statistics.median(times[1]):.3f} ms")
