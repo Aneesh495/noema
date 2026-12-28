@@ -142,3 +142,20 @@ def test_conformal_calibration_rejects_invalid_rows_without_replacing_threshold(
     with pytest.raises(ValueError):
         predictor.predict_set(torch.tensor([[float("nan"), 0.5]]))
     assert predictor.predict_set(torch.empty(0, 2)) == []
+
+
+def test_ece_double_precision_bin_edges_and_accumulation():
+    # In mathematical bins (0.6, 0.7] and (0.7, 0.8], these two
+    # represented float64 confidences belong to distinct bins.
+    probabilities = torch.tensor([[0.7, 0.3], [0.71, 0.29]], dtype=torch.float64)
+    ece, mce, brier = TemperatureCalibrator.compute_ece(
+        probabilities, torch.tensor([0, 1]), num_bins=10
+    )
+    assert ece == pytest.approx(0.505, abs=1e-14)
+    assert mce == pytest.approx(0.71, abs=1e-14)
+    assert brier == pytest.approx(0.5941, abs=1e-14)
+    # Binary-exact boundary belongs in the lower bin, not the next one.
+    p = torch.tensor([[0.625, 0.375], [0.75, 0.25]], dtype=torch.float64)
+    ece, mce, _ = TemperatureCalibrator.compute_ece(p, torch.tensor([0, 1]), num_bins=8)
+    assert ece == pytest.approx(0.5625, abs=1e-14)
+    assert mce == pytest.approx(0.75, abs=1e-14)
