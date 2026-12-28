@@ -193,3 +193,73 @@ def prior_rerank(
 
     return scored[:top_k]
 
+
+
+def test_ranked_objects_preserve_stable_order_and_materialize_only_results(monkeypatch, capsys):
+    import random
+    import statistics
+    import time
+    import noema.retrieval.reranker as engine
+
+    rng = random.Random(1935)
+    candidates = [PremiseDecl(name=f"p_{i}", module="Test", type_str="Nat")
+                  for i in range(12000)]
+
+    def literal(rows, scores, k):
+        ranked = [ScoredPremise(p.name, float(score), p.type_str, 0)
+                  for p, score in zip(rows, scores, strict=True)]
+        ranked.sort(key=lambda p: p.score, reverse=True)
+        for i, p in enumerate(ranked[:k], 1):
+            object.__setattr__(p, "rank", i)
+        return ranked[:k]
+
+    cases = 0
+    for n in [1, 17, 64, 129, 512]:
+        for seed in range(24):
+            scores = [float(rng.randrange(-8, 9)) for _ in range(n)]
+            if seed % 3 == 0:
+                scores.sort()
+            elif seed % 3 == 1:
+                scores.sort(reverse=True)
+            if seed % 7 == 0:
+                scores[-1] = -100.0
+            for k in [0, 1, 4, n // 4, n // 2, n, n + 1, -2]:
+                assert engine._ranked_premises(candidates[:n], scores, k) == literal(candidates[:n], scores, k)
+                cases += 1
+    scores = [float("nan"), 1.0, 0.0] + [float(i) for i in range(40)]
+    assert [p.premise_name for p in engine._ranked_premises(candidates[:len(scores)], scores, 3)] == [
+        p.premise_name for p in literal(candidates[:len(scores)], scores, 3)]
+
+    materialized = []
+    def counted(**kwargs):
+        materialized.append(kwargs["premise_name"])
+        return ScoredPremise(**kwargs)
+    with monkeypatch.context() as m:
+        m.setattr(engine, "ScoredPremise", counted)
+        scores = [float(i // 4) for i in range(len(candidates))]
+        actual = engine._ranked_premises(candidates, scores, 10)
+        assert actual == literal(candidates, scores, 10)
+        assert len(materialized) == 10
+
+    with capsys.disabled():
+        print(f"reranker stable materialization exact controls: {cases}; objects 12000 -> {len(materialized)}")
+        random_scores = [float(rng.randrange(1000)) for _ in candidates]
+        for name, scores, k in [
+            ("random", random_scores, 10), ("ascending-ties", sorted(random_scores), 10),
+            ("descending", sorted(random_scores, reverse=True), 10),
+            ("tied", [1.0] * len(candidates), 10), ("dense", random_scores, 6000),
+        ]:
+            expected = literal(candidates, scores, k)
+            def measure(fn):
+                start = time.perf_counter()
+                result = fn(candidates, scores, k)
+                assert result == expected
+                return (time.perf_counter() - start) * 1000
+            measure(literal)
+            measure(engine._ranked_premises)
+            before, after = [], []
+            for trial in range(6):
+                methods = [(engine._ranked_premises, after), (literal, before)] if trial % 2 else [(literal, before), (engine._ranked_premises, after)]
+                for fn, out in methods:
+                    out.append(measure(fn))
+            print(f"reranker materialization {name} n=12000 k={k}: {statistics.median(before):.3f} -> {statistics.median(after):.3f} ms")

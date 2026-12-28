@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+import heapq
+from bisect import bisect_left, bisect_right
+from itertools import pairwise, chain
 import torch
 import torch.nn as nn
 from dataclasses import dataclass
@@ -93,6 +96,32 @@ def _rerank_batches(lengths: list[int]) -> list[list[int]]:
     return batches
 
 
+def _ranked_premises(candidates: Sequence[PremiseDecl], scores: list[float],
+                     top_k: int) -> list[ScoredPremise]:
+    """Select the stable score prefix before materializing response objects."""
+    n = len(scores)
+    if 0 < top_k * 4 < n and all(math.isfinite(score) for score in scores):
+        # Candidate retrieval can already be ordered. Descending ties retain
+        # their first occurrence; ascending ties at the cutoff must do so too.
+        if scores[0] >= scores[-1] and all(a >= b for a, b in pairwise(scores)):
+            indexes = list(range(top_k))
+        elif scores[0] <= scores[-1] and all(a <= b for a, b in pairwise(scores)):
+            cutoff = scores[n - top_k]
+            left, right = bisect_left(scores, cutoff), bisect_right(scores, cutoff)
+            need = top_k - (n - right)
+            indexes = sorted(chain(range(left, left + need), range(right, n)),
+                             key=scores.__getitem__, reverse=True)
+        else:
+            indexes = heapq.nlargest(top_k, range(n), key=scores.__getitem__)
+    else:
+        # Keep stable sorting and ordinary slice semantics for dense,
+        # nonfinite, zero, and negative requests.
+        indexes = sorted(range(n), key=scores.__getitem__, reverse=True)[:top_k]
+    return [ScoredPremise(premise_name=candidates[i].name,
+                          score=float(scores[i]), statement=candidates[i].type_str,
+                          rank=rank) for rank, i in enumerate(indexes, 1)]
+
+
 class PremiseReranker:
     """Manages cross-encoder scoring and reranking over candidate premises."""
 
@@ -149,20 +178,4 @@ class PremiseReranker:
             for i, score in zip(indexes, batch_scores, strict=True):
                 scores[i] = score
 
-        scored: list[ScoredPremise] = []
-        for i, p in enumerate(candidate_premises):
-            scored.append(
-                ScoredPremise(
-                    premise_name=p.name,
-                    score=float(scores[i]),
-                    statement=p.type_str,
-                    rank=0,
-                )
-            )
-
-        # Sort by score descending
-        scored.sort(key=lambda sp: sp.score, reverse=True)
-        for rank, sp in enumerate(scored[:top_k], start=1):
-            object.__setattr__(sp, "rank", rank)
-
-        return scored[:top_k]
+        return _ranked_premises(candidate_premises, scores, top_k)
