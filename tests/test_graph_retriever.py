@@ -107,3 +107,64 @@ def test_hybrid_ranking_excludes_entire_target_dependent_closure():
     graph.add_premise("direct", dependencies=["safe"])
     ranked = retriever.rank_premises(scores, target_conjecture="target", top_k=20)
     assert {name for name, _ in ranked} == {"safe", "direct", "indirect", "diamond", "unrelated"}
+
+
+def test_sparse_premise_prefix_preserves_hybrid_ranking_and_forbidden_closure():
+    graph = PremiseDependencyGraph()
+    graph.add_premise("target", dependencies=["premise_000"])
+    for i in range(128):
+        name = f"premise_{i:03}"
+        graph.add_premise(name, dependencies=[f"premise_{i-1:03}"] if i else [])
+    graph.add_premise("forbidden", dependencies=["target"])
+    graph.add_premise("also_forbidden", dependencies=["forbidden"])
+    retriever = PersonalizedPageRankRetriever(graph, max_iterations=12)
+    for seed in range(8):
+        scores = {name: float((i * 19 + seed) % 7) for i, name in enumerate(graph.nodes)}
+        full = retriever.rank_premises(scores, "target", top_k=len(graph.nodes), graph_weight=seed / 8)
+        assert not {"target", "forbidden", "also_forbidden"}.intersection(name for name, _ in full)
+        for k in [0, 1, 8, 16, 96, -3]:
+            assert retriever.rank_premises(scores, "target", top_k=k, graph_weight=seed / 8) == full[:k]
+
+
+def test_bounded_premise_score_exact_controls_and_paired_medians(capsys):
+    import random
+    import statistics
+    import time
+    from noema.retrieval.graph_retriever import _rank_scores
+
+    def literal(scores, k):
+        return sorted(scores.items(), key=lambda pair: pair[1], reverse=True)[:k]
+
+    rng = random.Random(12345)
+    cases = 0
+    for n in [0, 1, 64, 127, 512, 2048]:
+        for _ in range(32):
+            scores = {f"p_{i}": float(rng.randrange(-6, 7)) for i in range(n)}
+            for k in [0, 1, 5, n // 4, n // 2, n, n + 1, -1]:
+                assert _rank_scores(scores, k) == literal(scores, k)
+                cases += 1
+    # Old sort is retained for exceptional/non-finite values.
+    scores = {str(i): float(i % 3) for i in range(24)}
+    scores["nan"] = float("nan")
+    scores["inf"] = float("inf")
+    assert [name for name, _ in _rank_scores(scores, 2)] == [name for name, _ in literal(scores, 2)]
+
+    scores = {f"p_{i}": rng.random() for i in range(20000)}
+    def measure(fn, k):
+        start = time.perf_counter()
+        result = fn(scores, k)
+        return 1000 * (time.perf_counter() - start), result
+    with capsys.disabled():
+        print(f"premise score stable-prefix exact controls: {cases}")
+        for k in [10, 10000]:
+            expected = literal(scores, k)
+            measure(literal, k)
+            measure(_rank_scores, k)
+            before, after = [], []
+            for trial in range(6):
+                methods = [(_rank_scores, after), (literal, before)] if trial % 2 else [(literal, before), (_rank_scores, after)]
+                for fn, samples in methods:
+                    ms, actual = measure(fn, k)
+                    assert actual == expected
+                    samples.append(ms)
+            print(f"premise score selection n=20000 k={k}: paired median {statistics.median(before):.3f} -> {statistics.median(after):.3f} ms")

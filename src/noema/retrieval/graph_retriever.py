@@ -3,7 +3,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import heapq
+import math
+from operator import itemgetter
 from typing import Mapping, Sequence
+
+
+def _rank_scores(scores: Mapping[str, float], top_k: int) -> list[tuple[str, float]]:
+    """Keep only a narrow finite-score prefix, preserving stable insertion-order ties.
+
+    For dense or non-finite inputs, retain the old full sort, including the
+    existing Python slice semantics for zero or negative limits.
+    """
+    key = itemgetter(1)
+    if 0 < top_k * 4 < len(scores) and all(math.isfinite(v) for v in scores.values()):
+        return heapq.nlargest(top_k, scores.items(), key=key)
+    return sorted(scores.items(), key=key, reverse=True)[:top_k]
 
 
 @dataclass
@@ -168,5 +183,4 @@ class PersonalizedPageRankRetriever:
             norm_ppr = ppr_scores.get(name, 0.0) / max_ppr
             hybrid_scores[name] = (1.0 - graph_weight) * norm_dense + graph_weight * norm_ppr
 
-        sorted_ranked = sorted(hybrid_scores.items(), key=lambda kv: kv[1], reverse=True)
-        return sorted_ranked[:top_k]
+        return _rank_scores(hybrid_scores, top_k)
