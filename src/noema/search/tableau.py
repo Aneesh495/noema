@@ -110,12 +110,21 @@ class SemanticTableauProver:
         # Root refutation starts with F:target
         initial_branch = TableauBranch(formulas=[SignedFormula(sign=False, formula=target)])
         branches: list[TableauBranch] = [initial_branch]
+        # Open branches with no applicable rule cannot acquire new formulas:
+        # expansions always create fresh branches. Retain their exact report,
+        # but never repeat closure scans on such terminal countermodels.
+        saturated: set[int] = set()
 
         for _ in range(self.max_depth):
             all_closed = True
+            expanded_any = False
             new_branches: list[TableauBranch] = []
 
             for branch in branches:
+                if id(branch) in saturated:
+                    all_closed = False
+                    new_branches.append(branch)
+                    continue
                 if branch.is_closed or branch.check_closure():
                     new_branches.append(branch)
                     continue
@@ -211,12 +220,17 @@ class SemanticTableauProver:
                         break
 
                 if not expanded:
-                    # No rules applicable, branch remains open
+                    # No rules applicable: this branch is an open terminal.
+                    saturated.add(id(branch))
                     new_branches.append(branch)
+                else:
+                    expanded_any = True
 
             branches = new_branches
             if all_closed:
                 return True, branches
+            if not expanded_any:
+                return False, branches
 
         is_valid = all(b.is_closed for b in branches)
         return is_valid, branches
