@@ -69,40 +69,49 @@ class GoalParser:
         in_target = False
         target_lines: list[str] = []
 
+        pending_name: str | None = None
+        pending_parts: list[str] = []
+        pending_indent = 0
+
+        def flush_hypothesis() -> None:
+            nonlocal pending_name, pending_parts
+            if pending_name is None:
+                return
+            rest = " ".join(part for part in pending_parts if part)
+            type_str, separator, value = rest.partition(":=")
+            hypotheses.append(LocalHypothesis(
+                name=pending_name,
+                type_str=type_str.strip(),
+                val_str=value.strip() if separator else None,
+                is_let_binding=bool(separator),
+            ))
+            pending_name, pending_parts = None, []
+
         for line in lines:
             line_str = line.strip()
-            if line_str.startswith("case "):
+            if line.startswith("case ") and not in_target:
+                flush_hypothesis()
                 continue
             if line_str.startswith("⊢ "):
+                flush_hypothesis()
                 in_target = True
                 target_lines.append(line_str[2:].strip())
             elif in_target:
                 if line_str:
                     target_lines.append(line_str)
-            else:
-                # Local hypothesis line: name : type or name : type := val
-                if ":" in line_str:
-                    parts = line_str.split(":", 1)
-                    name = parts[0].strip()
-                    rest = parts[1].strip()
-                    val = None
-                    is_let = False
-                    if ":=" in rest:
-                        is_let = True
-                        type_part, val_part = rest.split(":=", 1)
-                        type_str = type_part.strip()
-                        val = val_part.strip()
-                    else:
-                        type_str = rest
-
-                    hypotheses.append(
-                        LocalHypothesis(
-                            name=name,
-                            type_str=type_str,
-                            val_str=val,
-                            is_let_binding=is_let,
-                        )
-                    )
+            elif line_str:
+                indent = len(line) - len(line.lstrip())
+                # A wrapped local declaration may contain additional colons:
+                # indentation, not punctuation, identifies its continuation.
+                if pending_name is not None and indent > pending_indent:
+                    pending_parts.append(line_str)
+                elif ":" in line_str:
+                    flush_hypothesis()
+                    name, rest = line_str.split(":", 1)
+                    pending_name = name.strip()
+                    pending_parts = [rest.strip()]
+                    pending_indent = indent
+        flush_hypothesis()
 
         target = " ".join(target_lines).strip()
         if not target and lines:
