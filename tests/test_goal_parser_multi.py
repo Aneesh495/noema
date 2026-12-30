@@ -31,3 +31,13 @@ class MultipleGoalTests(unittest.TestCase):
     def test_consecutive_named_goals_need_no_blank_separator(self):
         goals = GoalParser.parse_goals("case first\n⊢ P\ncase second\n⊢ Q")
         self.assertEqual([goal.target for goal in goals], ["P", "Q"])
+
+    def test_wrapped_context_and_let_values_are_not_truncated(self):
+        text = "h : P\n  ∧ Q\nn : Nat :=\n  1 + 2\n⊢ R"
+        goal = GoalParser.parse_goals(text)[0]
+        self.assertEqual([(h.name, h.type_str, h.val_str) for h in goal.hypotheses],
+                         [("h", "P ∧ Q", None), ("n", "Nat", "1 + 2")])
+        self.assertEqual(goal.target, "R")
+        self.assertTrue(goal.hypotheses[1].is_let_binding)
+        different = GoalParser.parse_goals(text.replace("∧ Q", "∧ S"))[0]
+        self.assertNotEqual(goal.goal_hash(), different.goal_hash())
