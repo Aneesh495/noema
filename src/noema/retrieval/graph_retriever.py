@@ -126,9 +126,12 @@ class PersonalizedPageRankRetriever:
         # Uniform redistribution is a rank-one correction. The original
         # scalar recurrence is retained for inputs outside the probability
         # domain, including NaN, so unusual numeric behavior is not redefined.
+        outgoing = [(name, self.graph.nodes[name].dependencies) for name in all_nodes]
+        dangling = [name for name, deps in outgoing if not deps]
         try:
             aggregate = (
-                math.isfinite(total_seed)
+                bool(dangling)
+                and math.isfinite(total_seed)
                 and 0.0 <= self.alpha <= 1.0
                 and all(math.isfinite(value) and value >= 0.0 for value in teleport.values())
                 and all(seed_weights.get(name, 0.0) >= 0.0 for name in all_nodes)
@@ -136,9 +139,7 @@ class PersonalizedPageRankRetriever:
         except OverflowError:
             # A numeric input outside float range is not a probability input.
             aggregate = False
-        outgoing = [(name, self.graph.nodes[name].dependencies) for name in all_nodes]
-        dangling = [name for name, deps in outgoing if not deps]
-        linked = [(name, deps) for name, deps in outgoing if deps]
+        linked = [(name, deps) for name, deps in outgoing if deps] if aggregate else outgoing
 
         for _ in range(self.max_iter):
             if aggregate:
