@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from textwrap import dedent, indent
 from datetime import datetime, timezone
 from noema.contracts.certificates import (
     CertificateAudit,
@@ -61,8 +62,7 @@ class IndependentChecker:
         ns_close = f"\nend {theorem.namespace}" if theorem.namespace else ""
         qual_name = f"{theorem.namespace}.{theorem.name}" if theorem.namespace else theorem.name
 
-        lines = [f"  {l.strip()}" for l in tactic_script.strip().splitlines() if l.strip()]
-        indented_script = "\n".join(lines)
+        indented_script = indent(dedent(tactic_script).strip("\n"), "  ")
 
         code = (
             f"{imports}\n\n"
