@@ -5,7 +5,7 @@ Noema is an original deep neural theorem prover combining trained premise retrie
 ## System Highlights
 
 - **Flagship Neural Guidance**: 24 stacked Transformer blocks (60,128,673 trainable parameters) with RoPE embeddings, RMSNorm, SwiGLU activations, and multi-task heads for tactic policy prediction, state value scoring, and censored proof progress estimation.
-- **Hybrid Premise Retrieval**: Unifies BM25 lexical matching, dense semantic embeddings, and Personalized PageRank (PPR) over formal premise dependency graphs using Reciprocal Rank Fusion.
+- **Hybrid Premise Retrieval**: Unifies BM25 lexical matching, dense semantic embeddings, and [Personalized PageRank (PPR)](docs/pagerank-dangling-mass.md) over formal premise dependency graphs using Reciprocal Rank Fusion.
 - **Proof-Hypergraph Search**: Monte Carlo Tree Search (MCTS) with PUCT exploration adapted for AND/OR hypergraphs, tracking disjunctive goals and conjunctive multi-goal tactics.
 - **Symbolic Decision Engines**: Integrated explainable congruence closure, Knuth-Bendix term rewriting completion, and propositional semantic tableau solvers.
 - **Formal Verification Environment**: Persistent Lean 4.8.0 REPL protocol over bidirectional NDJSON pipes with state snapshots and environment caching.

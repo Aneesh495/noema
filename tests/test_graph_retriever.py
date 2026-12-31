@@ -305,6 +305,7 @@ def test_ppr_unusual_numeric_inputs_retain_literal_order():
     graph.add_premise("b")
     graph.add_premise("c")
     for seeds, alpha in [({"a": 2.0, "b": -1.0}, 0.85), ({"a": 1.0}, 1.2),
+                         ({"a": 1.0, "b": -1.0}, 0.85),
                          ({"a": float("nan")}, 0.85), ({"a": float("inf")}, 0.85)]:
         expected = _literal_ppr(graph, seeds, alpha, 5, 0)
         actual = PersonalizedPageRankRetriever(graph, damping=alpha, max_iterations=5, tol=0).compute_ppr(seeds)
