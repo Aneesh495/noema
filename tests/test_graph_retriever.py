@@ -168,3 +168,146 @@ def test_bounded_premise_score_exact_controls_and_paired_medians(capsys):
                     assert actual == expected
                     samples.append(ms)
             print(f"premise score selection n=20000 k={k}: paired median {statistics.median(before):.3f} -> {statistics.median(after):.3f} ms")
+
+
+def _literal_ppr(graph, seeds, damping, iterations, tolerance):
+    """Original destination-by-destination recurrence; returns float scores."""
+    names = sorted(graph.nodes)
+    n = len(names)
+    if not n:
+        return {}
+    total = sum(seeds.get(name, 0.0) for name in names)
+    teleport = {name: 1.0 / n if total <= 0.0 else seeds.get(name, 0.0) / total for name in names}
+    p = dict.fromkeys(names, 1.0 / n)
+    for _ in range(iterations):
+        nxt = {name: (1.0 - damping) * teleport[name] for name in names}
+        for name in names:
+            deps = graph.nodes[name].dependencies
+            if not deps:
+                for dest in names:
+                    nxt[dest] += damping * p[name] / n
+            else:
+                for dest in deps:
+                    if dest in nxt:
+                        nxt[dest] += damping * p[name] / len(deps)
+        diff = sum(abs(nxt[name] - p[name]) for name in names)
+        p = nxt
+        if diff < tolerance:
+            break
+    return p
+
+
+def test_dangling_distribution_has_linear_source_work():
+    class CountedDamping(float):
+        def __new__(cls, value):
+            obj = super().__new__(cls, value)
+            obj.products = 0
+            return obj
+
+        def __mul__(self, other):
+            self.products += 1
+            return super().__mul__(other)
+
+    graph = PremiseDependencyGraph()
+    for i in range(64):
+        graph.add_premise(f"p{i:03}")
+    alpha = CountedDamping(0.85)
+    result = PersonalizedPageRankRetriever(graph, damping=alpha, max_iterations=1).compute_ppr({})
+    assert result == pytest.approx(dict.fromkeys(sorted(graph.nodes), 1 / 64), abs=1e-14)
+    # The uniform contribution is computed once per source, not once per
+    # destination. No timing threshold or mock of the retriever is needed.
+    assert alpha.products <= 64, f"uniform source products: {alpha.products}"
+
+
+def test_ppr_dangling_distribution_exact_rational_controls():
+    from fractions import Fraction
+    import random
+
+    rng = random.Random(776)
+    for n in (1, 2, 7, 13):
+        names = [f"p{i:02}" for i in range(n)]
+        for _ in range(12):
+            graph = PremiseDependencyGraph()
+            # Independent dense stochastic matrix, built from a generated adjacency.
+            adjacency = {u: rng.sample(names, rng.randrange(min(n, 3) + 1)) for u in names}
+            for u in reversed(names):
+                graph.add_premise(u, dependencies=adjacency[u])
+            seeds = {u: rng.randrange(0, 5) for u in names}
+            seed_sum = sum(seeds.values())
+            teleport = [Fraction(seeds[u], seed_sum) if seed_sum else Fraction(1, n) for u in names]
+            matrix = [[Fraction(1, n) if not adjacency[u] else
+                       Fraction(int(v in adjacency[u]), len(adjacency[u]))
+                       for u in names] for v in names]
+            p = [Fraction(1, n)] * n
+            alpha = Fraction(3, 4)
+            for step in range(1, 7):
+                p = [(1 - alpha) * teleport[i] + alpha * sum(w * x for w, x in zip(row, p))
+                     for i, row in enumerate(matrix)]
+                result = PersonalizedPageRankRetriever(graph, damping=float(alpha),
+                                                       max_iterations=step, tol=0).compute_ppr(seeds)
+                assert list(result) == names
+                assert result == pytest.approx(dict(zip(names, map(float, p))), abs=2e-14, rel=2e-13)
+                assert sum(result.values()) == pytest.approx(1.0, abs=2e-14)
+                assert all(x >= 0 for x in result.values())
+
+
+def test_ppr_uniform_dangling_paired_medians(capsys):
+    import statistics
+    import time
+
+    with capsys.disabled():
+        for n, leaves in [(1024, 1000), (1024, 0), (32, 31)]:
+            graph = PremiseDependencyGraph()
+            names = [f"p{i:04}" for i in range(n)]
+            for i, name in enumerate(names):
+                graph.add_premise(name, dependencies=[] if i < leaves else [names[(i + 1) % n]])
+            seeds = {name: float((i * 17) % 23 + 1) for i, name in enumerate(names)}
+            retriever = PersonalizedPageRankRetriever(graph, max_iterations=8, tol=0)
+            old = lambda: _literal_ppr(graph, seeds, 0.85, 8, 0)
+            new = lambda: retriever.compute_ppr(seeds)
+            expected = old()
+            assert new() == pytest.approx(expected, rel=1e-12, abs=1e-14)
+            before, after = [], []
+            for trial in range(3):
+                funcs = [(new, after), (old, before)] if trial % 2 else [(old, before), (new, after)]
+                for fn, timings in funcs:
+                    start = time.perf_counter()
+                    actual = fn()
+                    timings.append((time.perf_counter() - start) * 1000)
+                    assert actual == pytest.approx(expected, rel=1e-12, abs=1e-14)
+            # Use graph-only ranking to exercise actual PPR scores. With
+            # strictly separated scores the prefix must match the literal order.
+            order = sorted(expected, key=expected.get, reverse=True)
+            actual_order = [name for name, _ in retriever.rank_premises(seeds, top_k=n, graph_weight=1)]
+            assert sorted(actual_order) == sorted(order)
+            for a, b in zip(actual_order, actual_order[1:]):
+                assert expected[a] + 1e-14 >= expected[b]
+            print(f"PPR n={n}, dangling={leaves}, eight sweeps: paired median "
+                  f"{statistics.median(before):.3f} -> {statistics.median(after):.3f} ms")
+
+
+def test_ppr_all_dangling_keeps_stable_ties_and_zero_seed_fallback():
+    graph = PremiseDependencyGraph()
+    for i in reversed(range(32)):
+        graph.add_premise(f"p{i:02}")
+    retriever = PersonalizedPageRankRetriever(graph)
+    result = retriever.compute_ppr({"unknown": 100})
+    assert result == pytest.approx(dict.fromkeys(sorted(graph.nodes), 1 / 32), abs=1e-14)
+    ranked = retriever.rank_premises({}, top_k=5, graph_weight=1)
+    assert [n for n, _ in ranked] == list(graph.nodes)[:5]
+
+
+def test_ppr_unusual_numeric_inputs_retain_literal_order():
+    import math
+
+    graph = PremiseDependencyGraph()
+    graph.add_premise("a", dependencies=["b"])
+    graph.add_premise("b")
+    graph.add_premise("c")
+    for seeds, alpha in [({"a": 2.0, "b": -1.0}, 0.85), ({"a": 1.0}, 1.2),
+                         ({"a": 1.0, "b": -1.0}, 0.85),
+                         ({"a": float("nan")}, 0.85), ({"a": float("inf")}, 0.85)]:
+        expected = _literal_ppr(graph, seeds, alpha, 5, 0)
+        actual = PersonalizedPageRankRetriever(graph, damping=alpha, max_iterations=5, tol=0).compute_ppr(seeds)
+        for name in expected:
+            assert actual[name] == expected[name] or (math.isnan(actual[name]) and math.isnan(expected[name]))

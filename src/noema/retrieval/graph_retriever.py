@@ -123,14 +123,40 @@ class PersonalizedPageRankRetriever:
         # Initialize uniform probability distribution
         p = {name: 1.0 / n for name in all_nodes}
 
-        for _ in range(self.max_iter):
-            next_p = {name: (1.0 - self.alpha) * teleport[name] for name in all_nodes}
+        # Uniform redistribution is a rank-one correction. The original
+        # scalar recurrence is retained for inputs outside the probability
+        # domain, including NaN, so unusual numeric behavior is not redefined.
+        try:
+            aggregate = (
+                math.isfinite(total_seed)
+                and 0.0 <= self.alpha <= 1.0
+                and all(math.isfinite(value) and value >= 0.0 for value in teleport.values())
+                and all(seed_weights.get(name, 0.0) >= 0.0 for name in all_nodes)
+            )
+        except OverflowError:
+            # A numeric input outside float range is not a probability input.
+            aggregate = False
+        outgoing = [(name, self.graph.nodes[name].dependencies) for name in all_nodes]
+        dangling = [name for name, deps in outgoing if not deps]
+        linked = [(name, deps) for name, deps in outgoing if deps]
 
-            for u_name in all_nodes:
-                u_node = self.graph.nodes[u_name]
-                out_edges = u_node.dependencies
+        for _ in range(self.max_iter):
+            if aggregate:
+                # Every destination receives the same total dangling mass.
+                # Accumulate once instead of scanning all destinations per
+                # dangling source; preserve the sorted real-edge order.
+                uniform_mass = sum(self.alpha * p[name] / n for name in dangling)
+                next_p = {
+                    name: (1.0 - self.alpha) * teleport[name] + uniform_mass
+                    for name in all_nodes
+                }
+                sources = linked
+            else:
+                next_p = {name: (1.0 - self.alpha) * teleport[name] for name in all_nodes}
+                sources = outgoing
+
+            for u_name, out_edges in sources:
                 if not out_edges:
-                    # Dangling node teleports uniformly
                     for v_name in all_nodes:
                         next_p[v_name] += self.alpha * p[u_name] / n
                 else:
