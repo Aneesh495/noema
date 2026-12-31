@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from textwrap import dedent, indent
 import time
 from pathlib import Path
 from noema.contracts.actions import ActionGrammar, TacticAction
@@ -86,7 +87,7 @@ class FormalBridge:
 
         # 3. Construct Lean 4 source file with accumulated tactics + new action
         proposed_script = tactic_history + [action.raw_tactic]
-        code = self._build_probe_file(theorem, tactic_script="\n  ".join(proposed_script))
+        code = self._build_probe_file(theorem, tactic_script="\n".join(dedent(tactic).strip("\n") for tactic in proposed_script))
 
         stdout, stderr, ret_code = self._run_lean_code(code, timeout_sec=t_sec)
         elapsed = (time.perf_counter() - start_t) * 1000.0
@@ -149,8 +150,7 @@ class FormalBridge:
         ns_open = f"namespace {theorem.namespace}\n" if theorem.namespace else ""
         ns_close = f"\nend {theorem.namespace}" if theorem.namespace else ""
 
-        lines = [f"  {l.strip()}" for l in tactic_script.strip().splitlines() if l.strip()]
-        indented = "\n".join(lines)
+        indented = indent(dedent(tactic_script).strip("\n"), "  ")
         body = (
             f"theorem {theorem.name} : {theorem.statement} := by\n"
             f"{indented}\n"

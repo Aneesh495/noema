@@ -161,10 +161,12 @@ def test_nested_tactic_action_real_bridge():
         theorem_id="nested_bridge",
         name="nested_bridge",
         module="Test.Basic",
-        statement="True ∧ True",
+        statement="∀ (_ : Nat), True ∧ True",
     )
     bridge = FormalBridge(env_spec=env)
     state, _ = bridge.get_initial_state(theorem)
-    action = TacticAction.from_string("case left =>\n  exact True.intro\ncase right =>\n  exact True.intro")
-    result = bridge.step(theorem, state, action, tactic_history=["constructor"])
+    first = bridge.step(theorem, state, TacticAction.from_string("intro n"), tactic_history=[])
+    assert first.is_valid_transition and first.after_state is not None
+    action = TacticAction.from_string("constructor\ncase left =>\n  exact True.intro\ncase right =>\n  exact True.intro")
+    result = bridge.step(theorem, first.after_state, action, tactic_history=["intro n"])
     assert result.is_proved()
