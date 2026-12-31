@@ -123,8 +123,12 @@ class FormalBridge:
             )
 
         # 5. Goal extraction
+        # A successful standalone theorem elaboration has no open goals.
+        # Lean may still emit linter warnings; preserve them in diagnostics,
+        # but do not manufacture a goal from non-goal warning text.
+        goal_output = "" if ret_code == 0 and not has_unsolved_goals else combined
         new_state = GoalParser.make_proof_state(
-            combined,
+            goal_output,
             env_hash=self.env_hash,
             depth=current_state.depth + 1,
             parent_state_id=current_state.state_id,
