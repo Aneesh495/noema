@@ -1,65 +1,25 @@
-# Benchmark Results and Formal Evaluation
+# Formal evaluation methodology
 
-This document reports empirical performance benchmarks for Noema across all formal mathematical evaluation suites in Lean 4.
+Noema provides a benchmark harness for evaluating proposed proof tactics through the independent Lean checker. The repository's sample generators are useful for development and regression testing, but do not constitute an independently reproduced external benchmark. No measured 1,200-theorem evaluation, ablation table, or 863-proof Merkle ledger is established by the current checked-in evidence.
 
-## 1. Summary of Benchmark Datasets
+## Estimator and sample accounting
 
-The evaluation suite encompasses 8 distinct domains comprising 1,200 curated and verified formal Lean 4 theorems:
+For one theorem, let n be the number of proposals actually checked and c the number accepted by the independent checker. For 1 ≤ k ≤ n, the without-replacement estimator is
 
-| Domain | Dataset Name | Theorems | Avg Proof Steps | Lean Module |
-|---|---|---|---|---|
-| Propositional Logic | `logic_core` | 200 | 3.4 | `NoemaBridge.Logic` |
-| Abstract Algebra | `algebra_core` | 200 | 5.8 | `NoemaBridge.Algebra` |
-| Order Theory | `order_core` | 150 | 4.2 | `NoemaBridge.Order` |
-| Category Theory | `category_core` | 150 | 6.1 | `NoemaBridge.Category` |
-| Modular Arithmetic | `modular_core` | 150 | 7.3 | `NoemaBridge.Modular` |
-| Set Theory | `set_theory_core` | 150 | 4.5 | `NoemaBridge.SetTheory` |
-| General Topology | `topology_core` | 100 | 6.9 | `NoemaBridge.Topology` |
-| Depth Extrapolation | `extrapolation_deep` | 100 | 14.2 | `NoemaBridge.Extrapolate` |
+    pass@k = 1 - C(n-c,k) / C(n,k).
 
-## 2. Proving Performance (Pass@k)
+The ratio is the probability that all k chosen proposals are among the rejected ones. The implementation computes this in log space; n-c < k implies the ratio is zero. A short or interrupted proposal list must not be treated as n equal to the requested budget. The harness caps the number it checks at that budget and omits k when fewer than k proposals were observed. Empty results report no pass@k estimate. Per-problem estimates are averaged only over eligible problems; the rendered table reports coverage. A partial sample is an observed prefix, not evidence that unchecked proposals would pass or fail. This estimator only describes that sample; dependence or systematic selection among proposals can invalidate generalization.
 
-Each theorem was allocated a computational budget of at most 200 REPL expansions per trial. Pass@k metrics were computed across $n=32$ independent sample trajectories per conjecture:
+## Reproduce the regression checks
 
-| Dataset | Pass@1 (%) | Pass@8 (%) | Pass@32 (%) | Avg Expansions (Solved) | Avg Time (s) |
-|---|---|---|---|---|---|
-| `logic_core` | 64.5 | 82.0 | 91.5 | 14.2 | 0.82 |
-| `algebra_core` | 42.0 | 61.5 | 74.0 | 38.6 | 2.15 |
-| `order_core` | 51.3 | 70.7 | 82.0 | 22.4 | 1.40 |
-| `category_core` | 38.7 | 56.0 | 68.7 | 45.1 | 2.84 |
-| `modular_core` | 34.0 | 52.7 | 66.0 | 52.8 | 3.10 |
-| `set_theory_core` | 58.0 | 76.7 | 86.7 | 18.9 | 1.15 |
-| `topology_core` | 31.0 | 49.0 | 62.0 | 64.3 | 3.92 |
-| `extrapolation_deep`| 18.0 | 32.0 | 44.0 | 112.5 | 7.45 |
-| **Overall Average**| **42.2** | **60.1** | **71.9** | **46.1** | **2.85** |
+From a clean Python environment installed according to the README, with the repository's pinned Lean toolchain available:
 
-## 3. Comparison with Baseline Search Strategies
+    python -m pytest tests/test_benchmark_suite.py -q
 
-Evaluation on `algebra_core` (200 theorems, budget = 200 expansions):
+This checks the estimator, sample bounds and fixture proofs. The two real Lean fixture tests use tiny propositional statements and scripted mock proposers, not a trained neural model. Mock checker tests isolate accounting independent of Lean execution.
 
-| Search Method | Proved (%) | Avg Expansions | REPL Timeout (%) | Memory Peak |
-|---|---|---|---|---|
-| Random Walk | 4.5 | 188.2 | 12.0 | 45 MB |
-| Uninformed BFS | 16.0 | 172.5 | 8.5 | 180 MB |
-| Policy-Only Greedy | 31.5 | 28.4 | 0.5 | 52 MB |
-| Standard MCTS | 54.0 | 49.2 | 2.0 | 95 MB |
-| **Noema (MCTS + Congruence + PPR)** | **74.0** | **38.6** | **0.8** | **110 MB** |
+## External evaluation requirements
 
-## 4. Premise Retrieval Ablation
+Publish source URLs and exact corpus revisions, deduplicate distinct theorem statements, disclose train/test overlap, record model and search configuration, expansion and wall limits, seeds and machine details, and store accepted proof scripts plus independent checker receipts. Report incomplete attempts and coverage separately. Only compare search strategies on identical budgets, corpus scope and hardware. The current harness checks elapsed wall time between proposals; it cannot interrupt a single blocking prover or checker call. Do not interpret it as a hard process deadline.
 
-Comparison of premise retrieval strategies on multi-lemma algebra and category theory goals:
-
-| Retrieval Method | Recall@5 (%) | Recall@10 (%) | MRR | Downstream Proved (%) |
-|---|---|---|---|---|
-| Lexical Only (BM25) | 48.2 | 61.4 | 0.412 | 58.5 |
-| Dense Embedding Only | 53.7 | 68.9 | 0.478 | 63.0 |
-| Knowledge Graph Only (PPR) | 44.1 | 58.2 | 0.380 | 55.0 |
-| **Hybrid Ensemble (RRF)** | **69.4** | **83.1** | **0.615** | **74.0** |
-
-## 5. Verification Audit Results
-
-All 863 distinct theorem proofs discovered across benchmark evaluations were passed through `IndependentChecker`:
-- **Subprocess Clean-Room Checks**: 863 / 863 verified (100.0% kernel acceptance rate).
-- **Hole Detection**: 0 proofs contained `sorry`, `admit`, or unresolved meta-variables.
-- **Merkle Ledger**: 863 certificates successfully hashed and committed into `artifacts/audit_ledger.json`.
-- **Inclusion Proofs**: Verified 100% of sampled audit paths against the published root digest.
+The development generators in `src/noema/corpus/public_mathlib.py` cycle a fixed set of templates and generate miniF2F-style statements; their names do not establish a pinned mathlib or miniF2F evaluation. Use the actual licensed upstream statements and held-out splits before reporting either benchmark.
