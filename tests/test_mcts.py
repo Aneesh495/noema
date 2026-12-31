@@ -91,3 +91,66 @@ def test_mcts_handles_unsolvable_gracefully(lean_env):
 
     assert not proved
     assert len(actions) == 0
+
+
+# Synthetic graph controls isolate the selector and status propagation. They
+# are not claims of Lean proof checking; the real bridge tests above remain.
+def _graph_search(transitions, policies, max_depth=2, iterations=40, reuse=None):
+    from noema.contracts.states import ProofState
+    from noema.formal.types import TransitionResult, TransitionStatus
+
+    class ScriptedBridge:
+        def step(self, theorem, state, action, tactic_history):
+            target = transitions.get((state.state_id, action.raw_tactic))
+            if target is None:
+                return TransitionResult(status=TransitionStatus.INVALID_TACTIC,
+                    before_state_id=state.state_id, action=action)
+            done = target == "closed"
+            return TransitionResult(status=TransitionStatus.PROVED if done else TransitionStatus.SUCCESS,
+                before_state_id=state.state_id, action=action,
+                after_state=ProofState(state_id=target, is_solved=done),
+                is_valid_transition=True, state_changed=True)
+
+    bridge = ScriptedBridge()
+    searcher = reuse or MCTSProofSearch(bridge=bridge, max_depth=max_depth)
+    searcher.bridge = bridge
+    thm = TheoremSpec(theorem_id="synthetic_graph", name="synthetic_graph",
+        module="Test.Graph", statement="True")
+    def policy(state):
+        return [(TacticAction.from_string(tactic), prior) for tactic, prior in policies.get(state.state_id, [])]
+    result = searcher.search(thm, ProofState(state_id="root"), policy, lambda _: 0.0,
+                             max_iterations=iterations)
+    return searcher, result
+
+
+def test_depth_cutoff_does_not_poison_shorter_transposition():
+    searcher, (proved, actions, _) = _graph_search(
+        {("root","long"):"intermediate", ("root","short"):"shared",
+         ("intermediate","step"):"shared", ("shared","finish"):"closed"},
+        {"root":[("long",0.9),("short",0.1)], "intermediate":[("step",1.0)],
+         "shared":[("finish",1.0)]})
+    assert proved
+    assert [action.raw_tactic for action in actions] == ["short","finish"]
+    assert not searcher.nodes["shared"].is_failed
+
+
+def test_exhausted_child_does_not_consume_future_rollouts():
+    _, (proved, actions, stats) = _graph_search(
+        {("root","dead"):"dead-end", ("root","good"):"solution", ("solution","finish"):"closed"},
+        {"root":[("dead",0.999),("good",0.001)], "solution":[("finish",1.0)]},
+        max_depth=4, iterations=8)
+    assert proved
+    assert [action.raw_tactic for action in actions] == ["good","finish"]
+    assert stats["iterations"] <= 4
+
+
+def test_search_does_not_reuse_proved_nodes_from_previous_theorem_run():
+    searcher, (proved, _, _) = _graph_search(
+        {("root","step"):"shared", ("shared","finish"):"closed"},
+        {"root":[("step",1.0)], "shared":[("finish",1.0)]}, max_depth=4)
+    assert proved
+    _, (proved_again, actions, _) = _graph_search(
+        {("root","step"):"shared"}, {"root":[("step",1.0)]},
+        max_depth=4, iterations=8, reuse=searcher)
+    assert not proved_again
+    assert actions == []
