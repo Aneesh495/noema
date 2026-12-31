@@ -129,3 +129,42 @@ def test_independent_checker_rejects_sorry():
     assert not audit.is_valid
     assert not audit.no_sorry
     assert "sorry" in cert.kernel_diagnostics.lower()
+
+
+@pytest.mark.parametrize("script", [
+    "constructor\ncase left =>\n  exact True.intro\ncase right =>\n  exact True.intro",
+    "    constructor\n    ·\n      exact True.intro\n    ·\n      exact True.intro\n",
+])
+def test_nested_tactic_layout_real_checker(script):
+    env = EnvironmentSpec(
+        toolchain="leanprover/lean4:v4.8.0",
+        imported_modules=["Init"],
+        allowed_axioms=[],
+    )
+    theorem = TheoremSpec(
+        theorem_id="nested_tactic_layout",
+        name="nested_tactic_layout",
+        module="Test.Basic",
+        statement="True ∧ True",
+    )
+    certificate, audit = IndependentChecker(env).verify_proof(theorem, script)
+    assert certificate.status == VerificationStatus.VERIFIED, certificate.kernel_diagnostics
+    assert audit.is_valid and audit.no_sorry and audit.axioms_permitted
+
+
+def test_nested_tactic_action_real_bridge():
+    env = EnvironmentSpec(
+        toolchain="leanprover/lean4:v4.8.0",
+        imported_modules=["Init"],
+    )
+    theorem = TheoremSpec(
+        theorem_id="nested_bridge",
+        name="nested_bridge",
+        module="Test.Basic",
+        statement="True ∧ True",
+    )
+    bridge = FormalBridge(env_spec=env)
+    state, _ = bridge.get_initial_state(theorem)
+    action = TacticAction.from_string("case left =>\n  exact True.intro\ncase right =>\n  exact True.intro")
+    result = bridge.step(theorem, state, action, tactic_history=["constructor"])
+    assert result.is_proved()
