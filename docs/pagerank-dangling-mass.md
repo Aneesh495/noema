@@ -26,8 +26,9 @@ personalized, preserving Noema's existing model.
 With $m$ declared edges, the former recurrence required
 $O(n + m + |D| n)$ work per sweep. The new probability-domain path
 requires $O(n+m)$ work per sweep, with $O(n)$ auxiliary vectors/source
-lists, after sorting the node identifiers once. With no dangling nodes
-the asymptotic cost is unchanged. Duplicate declarations are removed by
+lists, after sorting the node identifiers once. When there are no dangling nodes, the implementation bypasses uniform
+aggregation and its domain checks, retaining the original contribution
+order and asymptotic cost. Duplicate declarations are removed by
 the graph constructor. All dependencies registered through that constructor
 have corresponding nodes.
 

@@ -311,3 +311,15 @@ def test_ppr_unusual_numeric_inputs_retain_literal_order():
         actual = PersonalizedPageRankRetriever(graph, damping=alpha, max_iterations=5, tol=0).compute_ppr(seeds)
         for name in expected:
             assert actual[name] == expected[name] or (math.isnan(actual[name]) and math.isnan(expected[name]))
+
+
+def test_ppr_no_dangling_preserves_literal_evaluation_order():
+    graph = PremiseDependencyGraph()
+    names = [f"p{i:02}" for i in range(64)]
+    for i, name in enumerate(names):
+        graph.add_premise(name, dependencies=[names[(i + 1) % 64], names[(i + 7) % 64]])
+    seeds = {name: float(i * i + 1) for i, name in enumerate(names)}
+    for steps in (1, 8, 40):
+        expected = _literal_ppr(graph, seeds, 0.85, steps, 0)
+        actual = PersonalizedPageRankRetriever(graph, max_iterations=steps, tol=0).compute_ppr(seeds)
+        assert actual == expected
