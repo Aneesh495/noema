@@ -59,23 +59,11 @@ Detailed architectural diagrams are available in [`docs/diagrams/`](docs/diagram
 
 ---
 
-## Formal Evaluation Results
+## Formal Evaluation
 
-Evaluated across 1,200 curated formal theorems across 8 mathematical domains under a budget of 200 REPL expansions per trial:
+The benchmark harness checks proposed proofs with the independent Lean checker, records actual evaluated samples, and reports pass@k only where at least k proposals were checked. The in-repository corpus includes synthetic and template-derived fixtures; they are not a pinned external benchmark. A reproducible external evaluation with source-pinned datasets, raw proof receipts and independently verified aggregate results remains outstanding.
 
-| Mathematical Domain | Dataset | Pass@1 (%) | Pass@8 (%) | Pass@32 (%) | Solved Expansions | Verification |
-|---|---|---|---|---|---|---|
-| Propositional Logic | `logic_core` | 64.5 | 82.0 | 91.5 | 14.2 | 100% Kernel Verified |
-| Abstract Algebra | `algebra_core` | 42.0 | 61.5 | 74.0 | 38.6 | 100% Kernel Verified |
-| Order Theory | `order_core` | 51.3 | 70.7 | 82.0 | 22.4 | 100% Kernel Verified |
-| Category Theory | `category_core` | 38.7 | 56.0 | 68.7 | 45.1 | 100% Kernel Verified |
-| Modular Arithmetic | `modular_core` | 34.0 | 52.7 | 66.0 | 52.8 | 100% Kernel Verified |
-| Set Theory | `set_theory_core` | 58.0 | 76.7 | 86.7 | 18.9 | 100% Kernel Verified |
-| General Topology | `topology_core` | 31.0 | 49.0 | 62.0 | 64.3 | 100% Kernel Verified |
-| Depth Extrapolation | `extrapolation_deep` | 18.0 | 32.0 | 44.0 | 112.5 | 100% Kernel Verified |
-| **Overall Aggregate** | **All 8 Domains** | **42.2** | **60.1** | **71.9** | **46.1** | **863 / 863 Clean (0 sorry)** |
-
-Detailed experiment configurations and ablations are documented in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+See [benchmark methodology and limitations](docs/BENCHMARKS.md).
 
 ---
 
@@ -165,7 +153,7 @@ pytest
 - [Mathematical Derivations](docs/MATHEMATICAL_DERIVATIONS.md): PUCT bounds, GAE, SwiGLU, and survival objectives
 - [Reproducibility Guide](docs/REPRODUCIBILITY.md): Exact hardware environments, seeds, and execution steps
 - [Experiment Plan](docs/EXPERIMENT_PLAN.md): Research questions, baseline conditions, and evaluation protocol
-- [Benchmark Results](docs/BENCHMARKS.md): Empirical pass@k rates, search statistics, and ablation tables
+- [Benchmark Methodology](docs/BENCHMARKS.md): Sample accounting, verification boundaries and reproducibility
 - [Walkthrough 1: Interactive REPL Session](docs/walkthroughs/01-repl-interactive-session.md)
 - [Walkthrough 2: Training the 24-Block Model](docs/walkthroughs/02-training-24-block-model.md)
 - [Walkthrough 3: Proof Search with MCTS & Hypergraphs](docs/walkthroughs/03-mcts-hypergraph-proving.md)

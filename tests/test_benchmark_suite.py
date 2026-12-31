@@ -91,3 +91,50 @@ def test_benchmark_harness_evaluate_suite():
     md = summary.to_markdown_table()
     assert "MiniF2F_Mock" in md
     assert "pass@1" in md
+
+
+def test_benchmark_reports_only_verified_sample_counts():
+    from types import SimpleNamespace
+
+    class Checker:
+        def verify_proof(self, theorem, script):
+            valid = script == "ok"
+            return SimpleNamespace(kernel_diagnostics="rejected"), SimpleNamespace(
+                is_valid=valid, axioms_permitted=valid
+            )
+
+    harness = FormalBenchmarkHarness(Checker(), k_values=(1, 2, 4))
+    theorem = TheoremSpec(
+        theorem_id="partial", name="partial", module="Init.Core",
+        statement="True", family="logic",
+    )
+
+    def fewer_than_requested(t, n):
+        return [(["ok"], 1.0), (["bad"], 0.0)]
+
+    result = harness.evaluate_problem(theorem, fewer_than_requested, num_samples=4)
+    assert (result.num_samples, result.num_correct) == (2, 1)
+    assert result.pass_at_1 == pytest.approx(0.5)
+    assert result.pass_at_k_estimates == {1: pytest.approx(0.5), 2: 1.0}
+
+
+def test_benchmark_respects_requested_count_and_reports_no_empty_estimates():
+    from types import SimpleNamespace
+
+    class Checker:
+        def verify_proof(self, theorem, script):
+            return SimpleNamespace(kernel_diagnostics=""), SimpleNamespace(
+                is_valid=True, axioms_permitted=True
+            )
+
+    harness = FormalBenchmarkHarness(Checker(), k_values=(1, 2))
+    theorem = TheoremSpec(
+        theorem_id="cap", name="cap", module="Init.Core",
+        statement="True", family="logic",
+    )
+    result = harness.evaluate_problem(theorem, lambda t, n: [(["ok"], 1.0)] * 5, num_samples=2)
+    assert (result.num_samples, result.num_correct) == (2, 2)
+    empty = harness.evaluate_problem(theorem, lambda t, n: [], num_samples=2)
+    assert empty.num_samples == 0 and empty.pass_at_k_estimates == {}
+    summary = harness.evaluate_suite("empty", [theorem], lambda t, n: [], num_samples=2)
+    assert summary.overall_pass_at_k == {}

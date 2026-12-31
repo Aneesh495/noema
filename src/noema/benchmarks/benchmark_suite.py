@@ -72,7 +72,8 @@ class BenchmarkSuiteSummary:
             "|---|---|",
         ]
         for k, v in sorted(self.overall_pass_at_k.items()):
-            lines.append(f"| pass@{k} | {v:.4f} |")
+            coverage = sum(k in r.pass_at_k_estimates for r in self.results)
+            lines.append(f"| pass@{k} | {v:.4f} ({coverage}/{self.total_problems} problems) |")
         lines.append(f"| Mean Time / Problem | {self.mean_wall_time_per_problem:.2f} s |")
         lines.append(f"| Tactic Throughput | {self.throughput_tactics_per_second:.1f} steps/s |")
         return "\n".join(lines)
@@ -106,12 +107,16 @@ class FormalBenchmarkHarness:
         """
         start_time = time.perf_counter()
         proposals = prover_fn(theorem, num_samples)
+        checked_samples = 0
         num_correct = 0
         total_tactics = 0
         axioms_clean = True
         error_msg = ""
 
-        for tactic_lines, _ in proposals:
+        for tactic_lines, _ in proposals[:max(0, num_samples)]:
+            if time.perf_counter() - start_time > time_limit_per_problem:
+                break
+            checked_samples += 1
             total_tactics += len(tactic_lines)
             script = "\n".join(tactic_lines)
             cert, audit = self.checker.verify_proof(theorem, script)
@@ -129,14 +134,15 @@ class FormalBenchmarkHarness:
         elapsed = time.perf_counter() - start_time
         pass_at_k_map: dict[int, float] = {}
         for k in self.k_values:
-            if k <= num_samples:
-                pass_at_k_map[k] = compute_pass_at_k(num_samples, num_correct, k)
+            if 0 < k <= checked_samples:
+                pass_at_k_map[k] = compute_pass_at_k(checked_samples, num_correct, k)
 
-        pass_1 = pass_at_k_map.get(1, float(num_correct > 0))
+        # The denominator is the verified prefix, not the requested budget.
+        pass_1 = num_correct / checked_samples if checked_samples else 0.0
 
         return ProblemEvaluationResult(
             theorem_id=theorem.theorem_id,
-            num_samples=num_samples,
+            num_samples=checked_samples,
             num_correct=num_correct,
             pass_at_1=pass_1,
             pass_at_k_estimates=pass_at_k_map,
@@ -179,9 +185,11 @@ class FormalBenchmarkHarness:
         avg_pass_at_k: dict[int, float] = {}
         for k in self.k_values:
             vals = [r.pass_at_k_estimates.get(k, 0.0) for r in results if k in r.pass_at_k_estimates]
-            avg_pass_at_k[k] = sum(vals) / max(1, len(vals))
+            if vals:
+                avg_pass_at_k[k] = sum(vals) / len(vals)
 
-        overall_pass_1 = avg_pass_at_k.get(1, 0.0)
+        observed = [r.pass_at_1 for r in results if r.num_samples > 0]
+        overall_pass_1 = sum(observed) / len(observed) if observed else 0.0
         mean_time = total_time / max(1, num_problems)
         tps = total_tactics_all / max(1e-6, total_time)
 
