@@ -1,4 +1,9 @@
-"""Curated frozen public/mathlib held-out theorems and pinned miniF2F test suite."""
+"""Local deterministic theorem fixtures, not imported external benchmarks.
+
+Historical API names, IDs and family labels are retained for compatibility.
+The provenance metadata is authoritative for distinguishing these generated
+fixtures from any future source-pinned external corpus.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +11,7 @@ from noema.contracts.theorems import TheoremSpec
 
 
 def get_public_held_out_theorems(count: int = 300) -> list[TheoremSpec]:
-    """Generates 300 frozen public/mathlib-derived held-out theorems."""
+    """Cycle 20 local logic/list/arithmetic templates for fixture testing."""
     theorems = []
     
     # Categories: logic, arithmetic, algebra, inequalities, order
@@ -46,7 +51,7 @@ def get_public_held_out_theorems(count: int = 300) -> list[TheoremSpec]:
             family="mathlib_derived",
             template_id=base_name,
             eligible_premise_names=premises,
-            metadata={"origin": "mathlib4_pinned", "index": str(i)},
+            metadata={"origin": "local_logic_templates", "evaluation_scope": "synthetic_fixture", "index": str(i)},
         )
         theorems.append(th)
 
@@ -54,13 +59,13 @@ def get_public_held_out_theorems(count: int = 300) -> list[TheoremSpec]:
 
 
 def get_minif2f_theorems() -> list[TheoremSpec]:
-    """Returns the pinned Lean 4 miniF2F benchmark suite of 244 statements."""
-    # Canonical subset of miniF2F Lean 4 statements
+    """Return 244 local arithmetic fixtures from eight distinct statements."""
+    # Historical API and IDs do not indicate external benchmark membership.
     theorems = []
     
-    # 244 statements covering algebra, number theory, geometry, combinatorics
+    # Repeated elementary arithmetic templates, not external problems.
     for i in range(244):
-        # Generate canonical miniF2F problem descriptors
+        # Generate stable local fixture labels.
         if i % 4 == 0:
             category = "algebra"
             name = f"mathd_algebra_{i // 4}"
@@ -86,7 +91,7 @@ def get_minif2f_theorems() -> list[TheoremSpec]:
             namespace="Noema.MiniF2F",
             family="miniF2F_test",
             template_id=category,
-            metadata={"benchmark": "miniF2F", "problem_id": name, "category": category},
+            metadata={"origin": "local_arithmetic_templates", "evaluation_scope": "synthetic_fixture", "fixture_id": name, "category": category},
         )
         theorems.append(th)
 
