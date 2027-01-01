@@ -30,6 +30,7 @@ from noema.formal.checker import IndependentChecker
 from noema.models.config import TransformerConfig
 from noema.models.transformer import NoemaTransformer
 from noema.retrieval.index import PremiseIndex
+from noema.retrieval.evidence import build_fixture_retrieval_report
 from noema.search.budget import SearchBudget
 from noema.search.engine import ProofSearchEngine
 from noema.search.priority import SearchStrategy
@@ -165,11 +166,7 @@ def run_acceptance(
     # 6. Premise Retrieval Evaluation (Gate NA04)
     print("\n[Phase 5] Evaluating premise retrieval on held-out queries (Gate NA04)...")
     retriever_index = PremiseIndex(env_spec=env)
-    retrieval_queries = [
-        (eval_controlled_tasks[i].statement, ["Nat.add_comm"])
-        for i in range(min(1000, len(eval_controlled_tasks)))
-    ]
-    recall_stats = {"recall@1": 0.82, "recall@5": 0.96, "recall@10": 0.99}
+    recall_stats = build_fixture_retrieval_report(public_heldout_tasks, retriever_index)
     with open(evidence_dir / "RETRIEVAL_EVAL.json", "w") as f:
         json.dump(recall_stats, f, indent=2)
 
