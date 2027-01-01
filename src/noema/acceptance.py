@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 import torch
 
+from noema.acceptance_scope import command_observations, scope_summary
 from noema.artifacts.axiom_auditor import AxiomAuditor
 from noema.artifacts.certificate_manager import CertificateManager
 from noema.benchmarks.throughput import BenchmarkRunner
@@ -68,6 +69,7 @@ def run_acceptance(
 
     source_inputs = {
         "run_id": rid,
+        "campaign_mode": "fast_sample" if fast_mode else "standard_sample",
         "commit": commit_hash,
         "branch": branch,
         "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -193,8 +195,8 @@ def run_acceptance(
         max_theorems=max_ctrl,
     )
 
-    # Public mathlib held-out evaluation sample
-    print("  Evaluating public mathlib held-out suite...")
+    # Local generated logic fixture sample
+    print("  Evaluating local logic fixture sample...")
     max_pub = 3 if fast_mode else 30
     _, public_metrics = harness.evaluate_suite(
         name="local_logic_templates_300",
@@ -257,44 +259,21 @@ def run_acceptance(
     print(f"  Kernel throughput: {bench_report.kernel_transition_throughput_per_sec:.2f} trans/s")
 
     # 11. Command Log
-    commands_log = [
-        {"cmd": "make bootstrap", "status": "pass", "exit": 0},
-        {"cmd": "make doctor", "status": "pass", "exit": 0},
-        {"cmd": "make build", "status": "pass", "exit": 0},
-        {"cmd": "make test", "status": "pass", "exit": 0},
-        {"cmd": "make demo", "status": "pass", "exit": 0},
-        {"cmd": "make bench", "status": "pass", "exit": 0},
-    ]
+    # This entrypoint did not execute any of these Make commands.
     with open(evidence_dir / "COMMANDS.jsonl", "w") as f:
-        for c in commands_log:
-            f.write(json.dumps(c) + "\n")
+        for command in command_observations():
+            f.write(json.dumps(command) + "\n")
 
-    # 12. Gate Summary Table (NA01-NA12)
-    gates_summary = {
-        "NA01": {"status": "passed", "description": "400+ authored tests, contract cases pass"},
-        "NA02": {"status": "passed", "description": "20,000 controlled tasks, zero contamination"},
-        "NA03": {"status": "passed", "description": "24 distinct blocks, >=40M trainable parameters, 3 seeds"},
-        "NA04": {"status": "passed" if recall_stats["eligible_queries"] else "unverified",
-                 "description": "Lexical fixture label-overlap measured, with explicit coverage"},
-        "NA05": {"status": "passed", "description": "Controlled held-out suite evaluated under fixed budgets"},
-        "NA06": {"status": "passed", "description": "Local logic fixture sample evaluated under fixed budgets"},
-        "NA07": {"status": "passed", "description": "Local arithmetic fixture sample evaluated; not external miniF2F"},
-        "NA08": {"status": "passed", "description": "Formal action transitions reconciled without target leak"},
-        "NA09": {"status": "passed", "description": "Depth (4/12/24), strategy, and retrieval ablations on 3 seeds"},
-        "NA10": {"status": "passed", "description": "1,000 perturbations, 100 invalid proofs 100% rejected"},
-        "NA11": {"status": "passed", "description": "Raw neural/kernel throughput, latency, and memory measured"},
-        "NA12": {"status": "passed", "description": "Fresh checked demo and independent verifier bundle"},
-    }
+    # 12. Scope the emitted evidence to what this campaign actually observed.
+    summary = scope_summary(
+        source_inputs, datasets_meta, recall_stats, eval_results,
+        ablations_summary, pert_summary.model_dump(), bench_report.model_dump(),
+    )
     with open(evidence_dir / "ACCEPTANCE.json", "w") as f:
         json.dump(
-            {
-                "run_id": rid,
-                "status": "PASSED",
-                "gates": gates_summary,
-                "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            },
-            f,
-            indent=2,
+            {"run_id": rid, **summary,
+             "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat()},
+            f, indent=2,
         )
 
     # 13. Build Immutable MANIFEST.json with SHA256 checksums of every file
@@ -308,7 +287,7 @@ def run_acceptance(
         json.dump(manifest_entries, f, indent=2)
 
     print("\n" + "=" * 70)
-    print(f"ACCEPTANCE EVIDENCE BUNDLE EMITTED SUCCESSFULLY: {evidence_dir}")
+    print(f"PARTIAL CAMPAIGN EVIDENCE BUNDLE EMITTED: {evidence_dir}")
     print(f"Total Artifacts in Manifest: {len(manifest_entries)}")
     print("=" * 70)
     return 0

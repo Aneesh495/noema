@@ -66,10 +66,13 @@ class EvidenceVerifier:
             "ABLATIONS.json",
             "PERTURBATIONS.json",
             "flagship_24block.pt",
+            "COMMANDS.jsonl",
+            "benchmark_report.json",
+            "tokenizer.json",
         ]
         for req in required_files:
-            if not (self.evidence_dir / req).exists():
-                errors.append(f"Required artifact {req} is missing from evidence bundle")
+            if not (self.evidence_dir / req).exists() or req not in manifest:
+                errors.append(f"Required artifact {req} is missing or not manifest-bound")
 
         if errors:
             return False, errors
@@ -124,14 +127,30 @@ class EvidenceVerifier:
         except Exception as e:
             errors.append(f"Model checkpoint verification failed: {e}")
 
-        # 4. Acceptance Gates Integrity
-        with open(self.evidence_dir / "ACCEPTANCE.json", "r") as f:
-            acc_data = json.load(f)
+        # 4. Verify the declared scope against the actual observations.
+        # A partial campaign may be structurally verified; that does not mean
+        # all original acceptance gates have passed.
+        try:
+            from noema.acceptance_scope import command_observations, scope_summary
 
-        gates = acc_data.get("gates", {})
-        for g_id in [f"NA{i:02d}" for i in range(1, 13)]:
-            if g_id not in gates or gates[g_id].get("status") != "passed":
-                errors.append(f"Acceptance gate {g_id} is missing or not marked passed")
+            def document(name):
+                return json.loads((self.evidence_dir / name).read_text())
+
+            expected = scope_summary(
+                document("SOURCE_INPUTS.json"), document("DATASETS.json"),
+                document("RETRIEVAL_EVAL.json"), document("BENCHMARKS.json"),
+                document("ABLATIONS.json"), document("PERTURBATIONS.json"),
+                document("benchmark_report.json"),
+            )
+            declared = document("ACCEPTANCE.json")
+            if any(declared.get(key) != value for key, value in expected.items()):
+                errors.append("Acceptance scope overstates or contradicts the observed campaign")
+            commands = [json.loads(line) for line in
+                        (self.evidence_dir / "COMMANDS.jsonl").read_text().splitlines()]
+            if commands != command_observations():
+                errors.append("Command evidence claims executions not performed by the campaign")
+        except Exception as exc:
+            errors.append(f"Acceptance scope verification failed: {exc}")
 
         # Recompute actual lexical evidence from the pinned local fixtures
         # and declared environment rather than trusting reported percentages.
@@ -333,7 +352,7 @@ def verify_evidence_bundle(evidence_dir: Path | str) -> int:
             print(f"  - {err}")
         return 1
 
-    print("[PASS] Manifest hashes, documents, model probes, and gates verified.")
+    print("[PASS] Manifest, observations and partial campaign scope verified; full acceptance is unverified.")
 
     # 2. Execute 12 negative controls
     neg_res = run_negative_controls(edir)
@@ -348,7 +367,7 @@ def verify_evidence_bundle(evidence_dir: Path | str) -> int:
         return 1
 
     print("\n" + "=" * 70)
-    print("ALL VERIFICATION CHECKS AND 12 NEGATIVE CONTROLS PASSED.")
+    print("PARTIAL BUNDLE INTEGRITY AND 12 NEGATIVE CONTROLS PASSED.")
     print("=" * 70)
     return 0
 
