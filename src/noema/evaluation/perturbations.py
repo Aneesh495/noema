@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from noema.artifacts.axiom_auditor import AxiomAuditor
 from noema.contracts.certificates import ProofCertificate, VerificationStatus
 from noema.contracts.environment import EnvironmentSpec
@@ -12,7 +12,8 @@ from noema.formal.checker import IndependentChecker
 
 
 class PerturbationSummary(BaseModel):
-    total_perturbations_tested: int = 1000
+    total_perturbations_tested: int = 0
+    perturbation_observations: list[dict] = Field(default_factory=list)
     perturbation_invariance_passes: int = 0
     total_invalid_cases_tested: int = 100
     invalid_cases_rejected: int = 0
@@ -20,7 +21,7 @@ class PerturbationSummary(BaseModel):
 
 
 class PerturbationTester:
-    """Executes 1,000 perturbation cases and 100 invalid proof negative controls."""
+    """Independently checks local proof variants, plus certificate-audit controls."""
 
     def __init__(
         self,
@@ -31,34 +32,40 @@ class PerturbationTester:
         self.checker = checker
         self.auditor = auditor or AxiomAuditor()
         self.rng = random.Random(seed)
+        self.perturbation_observations: list[dict] = []
 
     def run_perturbation_tests(self, num_cases: int = 1000) -> int:
-        """Run 1,000 perturbations: variable renaming, whitespace variation, alias shuffling."""
-        passes = 0
-        base_thm = TheoremSpec(
-            theorem_id="base_pert",
-            name="thm_pert",
-            module="Test.Basic",
-            statement="∀ (x : Nat), x = x",
-        )
-
+        """Measure checked reflexivity variants, not the shape of their hashes."""
+        if num_cases < 0:
+            raise ValueError("num_cases must be nonnegative")
+        self.perturbation_observations = []
+        base_stmt = "∀ (x : Nat), x = x"
         for i in range(num_cases):
-            # Apply subtle syntactic perturbation that preserves semantic truth
-            var_name = f"v_{i % 50}"
+            # Independent binders and whitespace; same simple proof for every variant.
+            var_name = f"v_{i}"
             spaces = " " * (i % 4 + 1)
-            perturbed_stmt = f"∀{spaces}({var_name} : Nat),{spaces}{var_name} ={spaces}{var_name}"
-            th_pert = TheoremSpec(
-                theorem_id=f"pert_{i}",
-                name=f"thm_pert_{i}",
-                module="Test.Basic",
-                statement=perturbed_stmt,
+            stmt = base_stmt if i == 0 else (
+                f"∀{spaces}({var_name} : Nat),{spaces}{var_name} ={spaces}{var_name}"
             )
-            # Statement hash should be deterministic and distinct per variant
-            shash = th_pert.statement_hash()
-            if len(shash) == 64:
-                passes += 1
-
-        return passes
+            theorem = TheoremSpec(
+                theorem_id=f"pert_{i}", name=f"thm_pert_{i}",
+                module="Test.Basic", statement=stmt,
+            )
+            script = "intro x\nrfl"
+            cert, audit = self.checker.verify_proof(theorem, script)
+            valid = (
+                cert.status == VerificationStatus.VERIFIED and audit.is_valid
+                and cert.verify_integrity()
+                and cert.theorem_id == theorem.theorem_id
+                and cert.statement == stmt and cert.statement_hash == theorem.statement_hash()
+            )
+            self.perturbation_observations.append({
+                "theorem_id": theorem.theorem_id,
+                "statement": stmt, "statement_hash": theorem.statement_hash(),
+                "tactic_script": script, "status": cert.status.value, "valid": valid,
+                "diagnostics": cert.kernel_diagnostics,
+            })
+        return sum(row["valid"] for row in self.perturbation_observations)
 
     def run_invalid_negative_controls(self, num_cases: int = 100) -> tuple[int, list[str]]:
         """Run 100 invalid proof cases: statement swaps, sorry injections, forged axioms."""
@@ -130,13 +137,14 @@ class PerturbationTester:
 
         return rejections, rejection_reasons
 
-    def evaluate_gate_na10(self) -> PerturbationSummary:
-        pert_passes = self.run_perturbation_tests(num_cases=1000)
+    def evaluate_gate_na10(self, num_perturbations: int = 1000) -> PerturbationSummary:
+        pert_passes = self.run_perturbation_tests(num_cases=num_perturbations)
         rejections, reasons = self.run_invalid_negative_controls(num_cases=100)
         rate = float(rejections) / 100.0
 
         return PerturbationSummary(
-            total_perturbations_tested=1000,
+            total_perturbations_tested=len(self.perturbation_observations),
+            perturbation_observations=self.perturbation_observations,
             perturbation_invariance_passes=pert_passes,
             total_invalid_cases_tested=100,
             invalid_cases_rejected=rejections,
