@@ -58,6 +58,7 @@ class EvidenceVerifier:
         required_files = [
             "SOURCE_INPUTS.json",
             "DATASETS.json",
+            "RETRIEVAL_EVAL.json",
             "ENVIRONMENT.json",
             "ACCEPTANCE.json",
             "MODEL_PROBES.json",
@@ -131,6 +132,26 @@ class EvidenceVerifier:
         for g_id in [f"NA{i:02d}" for i in range(1, 13)]:
             if g_id not in gates or gates[g_id].get("status") != "passed":
                 errors.append(f"Acceptance gate {g_id} is missing or not marked passed")
+
+        # Recompute actual lexical evidence from the pinned local fixtures
+        # and declared environment rather than trusting reported percentages.
+        try:
+            from noema.contracts import EnvironmentSpec
+            from noema.corpus.public_mathlib import get_public_held_out_theorems
+            from noema.retrieval.index import PremiseIndex
+            from noema.retrieval.evidence import validate_fixture_retrieval_report
+            if "RETRIEVAL_EVAL.json" not in manifest:
+                errors.append("Retrieval evidence is not bound by the manifest")
+            with open(self.evidence_dir / "RETRIEVAL_EVAL.json") as f:
+                retrieval = json.load(f)
+            with open(self.evidence_dir / "ENVIRONMENT.json") as f:
+                env = EnvironmentSpec.model_validate(json.load(f))
+            if not validate_fixture_retrieval_report(retrieval, get_public_held_out_theorems(300), PremiseIndex(env)):
+                errors.append("Fixture retrieval evidence does not replay")
+            if not retrieval.get("eligible_queries"):
+                errors.append("No available fixture labels for retrieval evaluation")
+        except Exception as exc:
+            errors.append(f"Retrieval evidence verification failed: {exc}")
 
         # 5. Perturbations Negative Controls Gate NA10
         with open(self.evidence_dir / "PERTURBATIONS.json", "r") as f:
