@@ -60,3 +60,27 @@ def test_retrieval_receipt_replays_actual_ranker_and_rejects_inflated_metrics():
     assert empty["eligible_queries"]==0
     assert empty["macro_label_recall_at_k"]["1"] is None
     assert empty["hit_at_k"]["1"] is None
+
+
+def test_real_local_fixture_corpus_reports_coverage_without_repeated_templates():
+    from noema.corpus.public_mathlib import get_public_held_out_theorems
+    entries = {
+        "Eq.symm": "∀ {α : Type} {a b : α}, a = b → b = a",
+        "Eq.trans": "∀ {α : Type} {a b c : α}, a = b → b = c → a = c",
+        "Nat.add_comm": "∀ (n m : Nat), n + m = m + n",
+        "Nat.add_assoc": "∀ (n m k : Nat), n + m + k = n + (m + k)",
+        "Nat.zero_add": "∀ (n : Nat), 0 + n = n",
+    }
+    env = EnvironmentSpec(toolchain="leanprover/lean4:v4.8.0", eligible_premises={
+        name: PremiseDecl(name=name, type_str=type_str,
+                         module="Init.Core" if name.startswith("Eq.") else "Init.Data.Nat.Basic")
+        for name,type_str in entries.items()
+    })
+    tasks=get_public_held_out_theorems(300)
+    report=build_fixture_retrieval_report(tasks,PremiseIndex(env))
+    assert report["examined"]==300
+    assert report["unique_statements"]==20
+    assert report["eligible_queries"]==4 and report["unavailable_queries"]==16
+    assert report["unlabeled_queries"]==0
+    assert report["macro_label_recall_at_k"]["10"]==1.0
+    assert validate_fixture_retrieval_report(report,tasks,PremiseIndex(env))
