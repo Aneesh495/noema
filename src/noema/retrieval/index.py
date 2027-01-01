@@ -84,7 +84,7 @@ class PremiseIndex:
         # 3. Combine scores
         all_candidates = set(norm_lex.keys()) | set(dense_dict.keys())
         if not all_candidates:
-            all_candidates = set(list(eligible_set)[:top_k])
+            all_candidates = set(sorted(eligible_set)[:top_k])
 
         final_scores: list[tuple[str, float]] = []
         for cand in all_candidates:
@@ -93,7 +93,7 @@ class PremiseIndex:
             combined = (1.0 - self.alpha_dense) * s_lex + self.alpha_dense * s_dense
             final_scores.append((cand, combined))
 
-        final_scores.sort(key=lambda x: x[1], reverse=True)
+        final_scores.sort(key=lambda x: (-x[1], x[0]))
         return final_scores[:top_k]
 
     @classmethod
