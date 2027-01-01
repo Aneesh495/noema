@@ -244,9 +244,10 @@ def run_acceptance(
         json.dump(ablations_summary, f, indent=2)
 
     # 9. Perturbation & Negative Control Suite (Gate NA10)
-    print("\n[Phase 8] Running 1,000 perturbations & 100 invalid proof controls (Gate NA10)...")
+    num_perturbations = 12 if fast_mode else 48
+    print(f"\n[Phase 8] Checking {num_perturbations} native variants & 100 certificate controls (Gate NA10)...")
     tester = PerturbationTester(checker=checker)
-    pert_summary = tester.evaluate_gate_na10()
+    pert_summary = tester.evaluate_gate_na10(num_perturbations=num_perturbations)
     assert pert_summary.rejection_rate == 1.0, f"Expected 100% rejection rate, got {pert_summary.rejection_rate}"
     with open(evidence_dir / "PERTURBATIONS.json", "w") as f:
         json.dump(pert_summary.model_dump(), f, indent=2)

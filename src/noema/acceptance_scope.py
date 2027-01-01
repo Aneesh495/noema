@@ -89,6 +89,14 @@ def scope_summary(source, datasets, retrieval, benchmarks, ablations, perturbati
     def gate(status, description, **observations):
         return {"status": status, "description": description, "observations": observations}
 
+    variants = perturbations.get("perturbation_observations")
+    if variants is not None:
+        count = perturbations["total_perturbations_tested"]
+        observed = sum(row["valid"] for row in variants)
+        if (len(variants) != count or observed != perturbations["perturbation_invariance_passes"]
+                or any(type(row["valid"]) is not bool or (row["valid"] and row["status"] != "verified")
+                       for row in variants)):
+            raise ValueError("inconsistent native perturbation observations")
     return {
         "schema": "noema-partial-campaign-v1",
         "status": "PARTIAL",
@@ -108,8 +116,10 @@ def scope_summary(source, datasets, retrieval, benchmarks, ablations, perturbati
             "NA09": gate("partial", "Sampled depth and strategy runs; seed labels are not trained-seed evidence",
                          depth_runs=len(ablations["depth_runs"]), strategy_runs=len(ablations["strategy_runs"]),
                          seed_labels=seeds),
-            "NA10": gate("partial", "Statement hash and certificate audit controls, not kernel perturbation invariance",
+            "NA10": gate("partial", ("Local reflexivity variants checked by Lean; certificate-audit negative controls, not full perturbation invariance"
+                          if variants is not None else "Statement hash and certificate audit controls, not kernel perturbation invariance"),
                          perturbations=perturbations["total_perturbations_tested"],
+                         native_verified=perturbations["perturbation_invariance_passes"] if variants is not None else 0,
                          invalid_rejected=perturbations["invalid_cases_rejected"]),
             "NA11": gate("partial", "Local timed forward passes and observed accepted transition calls",
                          neural_short=len(throughput["short_samples"]), neural_long=len(throughput["long_samples"]),
