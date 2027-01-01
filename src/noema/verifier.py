@@ -5,10 +5,11 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import shutil
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 import torch
 
@@ -24,6 +25,22 @@ def compute_file_hash(path: Path) -> str:
     return h.hexdigest()
 
 
+def _unique_manifest_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate manifest key")
+        result[key] = value
+    return result
+
+
+def _manifest_path_ok(name: str) -> bool:
+    path = PurePosixPath(name)
+    return (bool(name) and name != "MANIFEST.json" and not path.is_absolute()
+            and name == path.as_posix() and name != "." and chr(92) not in name and ":" not in name
+            and all(part not in {"", ".", ".."} for part in path.parts))
+
+
 class EvidenceVerifier:
     """Independently validates a frozen evidence directory without retraining or running new search."""
 
@@ -35,22 +52,67 @@ class EvidenceVerifier:
         errors: list[str] = []
 
         manifest_path = self.evidence_dir / "MANIFEST.json"
-        if not manifest_path.exists():
+        if manifest_path.is_symlink():
+            return False, ["Invalid manifest: symlink not permitted"]
+        if not manifest_path.is_file():
             return False, ["MANIFEST.json missing from evidence directory"]
 
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            manifest: dict[str, str] = json.load(f)
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                manifest = json.load(f, object_pairs_hook=_unique_manifest_object)
+            if not isinstance(manifest, dict):
+                raise ValueError("Manifest must be a JSON object")
+        except (OSError, ValueError) as exc:
+            return False, [f"Invalid manifest: {exc}"]
 
-        # 1. Manifest Checksum Verification
+        # Validate all names and directory entries before hashing any payload.
+        # A manifest is not an authorization to read another filesystem path.
+        for rel_path, expected_hash in manifest.items():
+            if not _manifest_path_ok(rel_path):
+                errors.append(f"Unsafe manifest path: {rel_path}")
+            if not isinstance(expected_hash, str) or re.fullmatch(r"[0-9a-f]{64}", expected_hash) is None:
+                errors.append(f"Invalid manifest digest: {rel_path}")
+        if errors:
+            return False, errors
+
+        try:
+            actual = set()
+            for entry in self.evidence_dir.rglob("*"):
+                if entry.is_symlink():
+                    errors.append(f"Evidence symlink not permitted: {entry.relative_to(self.evidence_dir)}")
+                    continue
+                if entry.is_dir():
+                    continue
+                if not entry.is_file():
+                    errors.append(f"Nonregular evidence entry: {entry.relative_to(self.evidence_dir)}")
+                    continue
+                rel = entry.relative_to(self.evidence_dir).as_posix()
+                if rel != "MANIFEST.json":
+                    actual.add(rel)
+            for rel in sorted(actual.difference(manifest)):
+                errors.append(f"Unbound evidence artifact: {rel}")
+            for rel in sorted(set(manifest).difference(actual)):
+                errors.append(f"Missing referenced artifact in manifest: {rel}")
+        except OSError as exc:
+            errors.append(f"Invalid evidence directory: {exc}")
+        if errors:
+            return False, errors
+
         for rel_path, expected_hash in manifest.items():
             file_path = self.evidence_dir / rel_path
-            if not file_path.exists():
-                errors.append(f"Missing referenced artifact in manifest: {rel_path}")
-                continue
-            actual_hash = compute_file_hash(file_path)
-            if actual_hash != expected_hash:
-                errors.append(f"Hash mismatch on {rel_path}: expected {expected_hash}, got {actual_hash}")
-
+            try:
+                # Recheck containment and symlink components before opening.
+                if (not file_path.is_file() or file_path.is_symlink()
+                        or not file_path.resolve(strict=True).is_relative_to(self.evidence_dir)
+                        or any(p.is_symlink() for p in file_path.parents if p != self.evidence_dir
+                               and self.evidence_dir in p.parents)):
+                    errors.append(f"Unsafe manifest artifact: {rel_path}")
+                    continue
+                actual_hash = compute_file_hash(file_path)
+                if actual_hash != expected_hash:
+                    errors.append(f"Hash mismatch on {rel_path}: expected {expected_hash}, got {actual_hash}")
+            except OSError as exc:
+                errors.append(f"Could not verify manifest artifact {rel_path}: {exc}")
         if errors:
             return False, errors
 
@@ -82,7 +144,8 @@ class EvidenceVerifier:
             with open(self.evidence_dir / "SOURCE_INPUTS.json", "r") as f:
                 src_meta = json.load(f)
             commit = src_meta.get("commit", "")
-            if not commit or commit == "0000000000000000000000000000000000000000":
+            if (not isinstance(commit, str) or re.fullmatch(r"[0-9a-f]{40}", commit) is None
+                    or commit == "0000000000000000000000000000000000000000"):
                 errors.append("Invalid or substituted commit hash in SOURCE_INPUTS.json")
             else:
                 import subprocess
@@ -98,9 +161,13 @@ class EvidenceVerifier:
         # 3. Model Checkpoint & Probe Replay Verification
         try:
             ckpt_path = self.evidence_dir / "flagship_24block.pt"
-            ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+            if ckpt_path.stat().st_size > 512 * 1024 * 1024:
+                raise ValueError("Checkpoint exceeds the bounded flagship bundle size")
+            ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
             cfg_dict = ckpt["config"]
-            cfg = TransformerConfig(**cfg_dict)
+            cfg = TransformerConfig.flagship_24block()
+            if cfg_dict != cfg.model_dump():
+                raise ValueError("Checkpoint configuration does not match the flagship campaign")
             model = NoemaTransformer(cfg)
             model.load_state_dict(ckpt["model_state_dict"])
             model.eval()
