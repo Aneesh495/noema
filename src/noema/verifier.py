@@ -37,7 +37,7 @@ def _unique_manifest_object(pairs):
 def _manifest_path_ok(name: str) -> bool:
     path = PurePosixPath(name)
     return (bool(name) and name != "MANIFEST.json" and not path.is_absolute()
-            and name == path.as_posix() and "\\\\" not in name and ":" not in name
+            and name == path.as_posix() and name != "." and chr(92) not in name and ":" not in name
             and all(part not in {"", ".", ".."} for part in path.parts))
 
 

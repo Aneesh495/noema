@@ -66,3 +66,10 @@ def test_checkpoint_loader_uses_only_tensor_safe_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier.torch, "load", no_load)
     valid, _ = verifier.EvidenceVerifier(tmp_path).verify_bundle()
     assert not valid and calls and calls[0]["weights_only"] is True
+
+
+@pytest.mark.parametrize("name", ["a\\\\b", ".", "a//b", "/absolute", "a/../b"])
+def test_noncanonical_manifest_record_is_rejected_before_hashing(tmp_path, name):
+    (tmp_path / "MANIFEST.json").write_text(json.dumps({name: _hash(b"example")}))
+    valid, errors = verifier.EvidenceVerifier(tmp_path).verify_bundle()
+    assert not valid and any("Unsafe manifest path" in e for e in errors)
