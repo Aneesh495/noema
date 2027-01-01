@@ -184,12 +184,25 @@ class CorpusIndexer:
                 offset += len(rows)
 
     def find_theorems_using_premise(self, premise_name: str) -> list[str]:
-        """Find theorem IDs whose proofs utilize a specified premise."""
+        """Find distinct theorem IDs containing this literal stored premise.
+
+        The query decodes each JSON array and compares text elements by binary
+        equality; it is a scan, not an inverted index or a dependency proof.
+        Only premises captured by the existing tactic parser are represented.
+        """
         with self._get_connection() as conn:
-            # Match premise within JSON list
-            pattern = f'%"{premise_name}"%'
+            # SQL LIKE treats '_' and '%' as wildcards and folds ASCII
+            # case. Lean premise names are literal, case-sensitive identifiers.
             cur = conn.execute(
-                "SELECT DISTINCT theorem_id FROM trace_steps WHERE premises_json LIKE ?",
-                (pattern,),
+                """
+                SELECT DISTINCT trace.theorem_id
+                FROM trace_steps AS trace
+                WHERE EXISTS (
+                    SELECT 1 FROM json_each(trace.premises_json) AS premise
+                    WHERE premise.type = 'text' AND premise.value = ? COLLATE BINARY
+                )
+                ORDER BY trace.theorem_id
+                """,
+                (premise_name,),
             )
             return [row[0] for row in cur.fetchall()]

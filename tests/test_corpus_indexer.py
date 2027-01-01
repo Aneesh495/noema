@@ -77,3 +77,15 @@ def test_reindex_without_a_proof_clears_only_that_theorems_trace(tmp_path, repla
     assert [step.theorem_id for step in indexer.iter_trace_steps()] == ["second"]
     assert indexer.find_theorems_using_premise("old_lemma") == []
     assert indexer.find_theorems_using_premise("other_lemma") == ["second"]
+
+
+def test_premise_lookup_is_exact_case_sensitive_membership(tmp_path):
+    indexer = CorpusIndexer(tmp_path / "membership.db")
+    names = ["Nat.add_comm", "Nat.addXcomm", "nat.add_comm", "Nat.add%comm", "Nat.addlongcomm"]
+    for i, name in enumerate(names):
+        theorem = TheoremSpec(theorem_id=f"thm_{i}", name=f"fixture_{i}", module="Example", statement="True")
+        indexer.index_theorem(theorem, proof_steps=[f"apply {name}", f"exact {name}"])
+    for i, name in enumerate(names):
+        assert indexer.find_theorems_using_premise(name) == [f"thm_{i}"]
+    assert indexer.find_theorems_using_premise("Nat.add") == []
+    assert indexer.find_theorems_using_premise("%") == []
