@@ -34,6 +34,7 @@ class SystemBenchmarkReport(BaseModel):
     peak_rss_mb: float
     short_samples: list[BenchmarkSample] = Field(default_factory=list)
     long_samples: list[BenchmarkSample] = Field(default_factory=list)
+    kernel_samples: list[BenchmarkSample] = Field(default_factory=list)
 
 
 def get_current_rss_mb() -> float:
