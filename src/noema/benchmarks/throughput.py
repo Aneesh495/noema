@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import os
+import math
+import sys
 import time
 from pathlib import Path
 from pydantic import BaseModel, Field
@@ -11,6 +12,7 @@ from noema.contracts.actions import TacticAction
 from noema.contracts.environment import EnvironmentSpec
 from noema.contracts.theorems import TheoremSpec
 from noema.formal.bridge import FormalBridge
+from noema.formal.types import TransitionStatus
 from noema.models.config import TransformerConfig
 from noema.models.transformer import NoemaTransformer
 
@@ -22,6 +24,8 @@ class BenchmarkSample(BaseModel):
     items_processed: int
     throughput_per_sec: float
     memory_rss_mb: float
+    transition_status: str | None = None
+    transition_valid: bool | None = None
 
 
 class SystemBenchmarkReport(BaseModel):
@@ -40,11 +44,29 @@ class SystemBenchmarkReport(BaseModel):
 def get_current_rss_mb() -> float:
     try:
         import resource
-        # ru_maxrss on macOS is in bytes
+        # ru_maxrss is peak process RSS: bytes on Darwin, KiB on Linux.
         rusage = resource.getrusage(resource.RUSAGE_SELF)
-        return float(rusage.ru_maxrss) / (1024.0 * 1024.0)
+        if sys.platform == "darwin":
+            return float(rusage.ru_maxrss) / (1024.0 * 1024.0)
+        if sys.platform.startswith("linux"):
+            return float(rusage.ru_maxrss) / 1024.0
+        return 0.0  # Unknown units; no portable observation.
     except Exception:
         return 0.0
+
+
+def _duration_ms(start: float) -> float:
+    duration = (time.perf_counter() - start) * 1000.0
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Invalid benchmark duration")
+    return duration
+
+
+def _aggregate_rate(samples: list[BenchmarkSample]) -> float:
+    elapsed = math.fsum(s.duration_ms for s in samples)
+    if not math.isfinite(elapsed) or elapsed <= 0:
+        raise ValueError("Invalid benchmark duration aggregate")
+    return math.fsum(s.items_processed for s in samples) / elapsed * 1000.0
 
 
 class BenchmarkRunner:
@@ -77,7 +99,7 @@ class BenchmarkRunner:
             t0 = time.perf_counter()
             with torch.no_grad():
                 _ = model(x, attention_mask=mask)
-            dt_ms = (time.perf_counter() - t0) * 1000.0
+            dt_ms = _duration_ms(t0)
             tokens = 4 * 32
             rate = (tokens / dt_ms) * 1000.0 if dt_ms > 0 else 0.0
 
@@ -99,7 +121,7 @@ class BenchmarkRunner:
             t0 = time.perf_counter()
             with torch.no_grad():
                 _ = model(x, attention_mask=mask)
-            dt_ms = (time.perf_counter() - t0) * 1000.0
+            dt_ms = _duration_ms(t0)
             tokens = 8 * 128
             rate = (tokens / dt_ms) * 1000.0 if dt_ms > 0 else 0.0
 
@@ -130,17 +152,21 @@ class BenchmarkRunner:
         for i in range(num_transitions):
             t0 = time.perf_counter()
             res = self.bridge.step(thm, init_state, act, tactic_history=["intro x"])
-            dt_ms = (time.perf_counter() - t0) * 1000.0
-            rate = (1.0 / dt_ms) * 1000.0 if dt_ms > 0 else 0.0
+            dt_ms = _duration_ms(t0)
+            status = res.status
+            valid = bool(res.is_valid_transition and status in (TransitionStatus.SUCCESS, TransitionStatus.PROVED))
+            rate = (int(valid) / dt_ms) * 1000.0
 
             samples.append(
                 BenchmarkSample(
                     sample_id=i,
                     workload_type="kernel_transition",
                     duration_ms=dt_ms,
-                    items_processed=1,
+                    items_processed=int(valid),
                     throughput_per_sec=rate,
                     memory_rss_mb=get_current_rss_mb(),
+                    transition_status=status.value,
+                    transition_valid=valid,
                 )
             )
         return samples
@@ -160,8 +186,8 @@ class BenchmarkRunner:
         k_p50_idx = len(kernel_dts) // 2
         k_p99_idx = int(len(kernel_dts) * 0.99)
 
-        avg_neural_throughput = sum(s.throughput_per_sec for s in short_samples) / max(1, len(short_samples))
-        avg_kernel_throughput = sum(s.throughput_per_sec for s in kernel_samples) / max(1, len(kernel_samples))
+        avg_neural_throughput = _aggregate_rate(short_samples)
+        avg_kernel_throughput = _aggregate_rate(kernel_samples)
 
         report = SystemBenchmarkReport(
             neural_token_throughput_per_sec=avg_neural_throughput,
@@ -173,6 +199,7 @@ class BenchmarkRunner:
             peak_rss_mb=get_current_rss_mb(),
             short_samples=short_samples,
             long_samples=long_samples,
+            kernel_samples=kernel_samples,
         )
 
         with open(p / "benchmark_report.json", "w", encoding="utf-8") as f:

@@ -29,7 +29,39 @@ def _counts(metrics):
     return {"total": total, "attempted": attempted, "solved": solved}
 
 
+def _kernel_observations(throughput):
+    from noema.formal.types import TransitionStatus
+
+    rows = throughput["kernel_samples"]
+    if len(rows) != 15:
+        raise ValueError("Missing raw kernel transition observations")
+    statuses = {s.value for s in TransitionStatus}
+    durations = []
+    accepted = 0
+    for i, row in enumerate(rows):
+        duration = row["duration_ms"]
+        valid = row["transition_valid"]
+        status = row["transition_status"]
+        items = row["items_processed"]
+        if (row["sample_id"] != i or row["workload_type"] != "kernel_transition"
+                or not math.isfinite(duration) or duration <= 0
+                or status not in statuses or type(valid) is not bool
+                or (valid and status not in {"success", "proved"})
+                or type(items) is not int or items != int(valid)
+                or not math.isclose(row["throughput_per_sec"], items / duration * 1000,
+                                    rel_tol=1e-12, abs_tol=1e-12)):
+            raise ValueError("Invalid raw kernel transition observation")
+        durations.append(duration)
+        accepted += items
+    rate = accepted / math.fsum(durations) * 1000
+    if not math.isclose(throughput["kernel_transition_throughput_per_sec"], rate,
+                        rel_tol=1e-12, abs_tol=1e-12):
+        raise ValueError("Kernel throughput disagrees with raw accepted transitions")
+    return len(rows), accepted
+
+
 def scope_summary(source, datasets, retrieval, benchmarks, ablations, perturbations, throughput):
+    attempted_transitions, accepted_transitions = _kernel_observations(throughput)
     mode = source["campaign_mode"]
     if mode not in {"fast_sample", "standard_sample"}:
         raise ValueError("unknown campaign scope")
@@ -79,9 +111,9 @@ def scope_summary(source, datasets, retrieval, benchmarks, ablations, perturbati
             "NA10": gate("partial", "Statement hash and certificate audit controls, not kernel perturbation invariance",
                          perturbations=perturbations["total_perturbations_tested"],
                          invalid_rejected=perturbations["invalid_cases_rejected"]),
-            "NA11": gate("partial", "Local timed forward passes and attempted transition calls",
+            "NA11": gate("partial", "Local timed forward passes and observed accepted transition calls",
                          neural_short=len(throughput["short_samples"]), neural_long=len(throughput["long_samples"]),
-                         transition_attempts=len(throughput["kernel_samples"])),
+                         transition_attempts=attempted_transitions, transition_accepted=accepted_transitions),
             "NA12": gate("unverified", "Checked demo and full acceptance independently unverified"),
         },
     }
