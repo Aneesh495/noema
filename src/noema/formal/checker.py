@@ -110,7 +110,22 @@ class IndependentChecker:
                 return cert, audit
 
             # 3. Parse axioms output from `#print axioms`
-            used_axioms = self._parse_axioms(stdout)
+            used_axioms = self._parse_axioms(stdout, qual_name)
+            if used_axioms is None:
+                cert = ProofCertificate(
+                    theorem_id=theorem.theorem_id,
+                    theorem_name=theorem.name,
+                    statement=theorem.statement,
+                    statement_hash=theorem.statement_hash(),
+                    environment_hash=self.env_spec.environment_hash(),
+                    tactic_script=tactic_script,
+                    status=VerificationStatus.UNVERIFIED,
+                    kernel_diagnostics="Missing or ambiguous axiom report for target theorem",
+                    timestamp_utc=datetime.now(timezone.utc).isoformat(),
+                )
+                cert.seal()
+                return cert, CertificateAudit(is_valid=False, axioms_permitted=False,
+                    rejection_reason=cert.kernel_diagnostics)
             unpermitted_axioms = [a for a in used_axioms if a not in self.allowed_axioms]
 
             if unpermitted_axioms:
@@ -160,6 +175,18 @@ class IndependentChecker:
             )
             return cert, audit
 
+        except OSError as exc:
+            cert = ProofCertificate(
+                theorem_id=theorem.theorem_id, theorem_name=theorem.name,
+                statement=theorem.statement, statement_hash=theorem.statement_hash(),
+                environment_hash=self.env_spec.environment_hash(), tactic_script=tactic_script,
+                status=VerificationStatus.UNVERIFIED,
+                kernel_diagnostics=f"Lean executable unavailable: {exc}",
+                timestamp_utc=datetime.now(timezone.utc).isoformat(),
+            )
+            cert.seal()
+            return cert, CertificateAudit(is_valid=False, clean_exit_code=False,
+                axioms_permitted=False, rejection_reason=cert.kernel_diagnostics)
         except subprocess.TimeoutExpired:
             cert = ProofCertificate(
                 theorem_id=theorem.theorem_id,
@@ -183,14 +210,19 @@ class IndependentChecker:
             if os.path.exists(temp_path):
                 os.unlink(temp_path)
 
-    def _parse_axioms(self, output: str) -> list[str]:
-        axioms = []
-        # `#print axioms` outputs e.g.:
-        # 'test_thm' depends on axioms: [propext, Classical.choice]
-        # or "'test_thm' does not depend on any axioms"
-        m = re.search(r"depends on axioms:\s*\[(.*?)\]", output)
-        if m:
-            raw = m.group(1).strip()
-            if raw:
-                axioms = [a.strip() for a in raw.split(",") if a.strip()]
-        return axioms
+    def _parse_axioms(self, output: str, target: str) -> list[str] | None:
+        """Read exactly one complete Lean report for the expected declaration."""
+        prefix = re.escape(f"'{target}'")
+        no_axioms = re.compile(prefix + r" does not depend on any axioms\s*")
+        dependencies = re.compile(prefix + r" depends on axioms:\s*\[([^\[\]]*)\]\s*")
+        reports: list[list[str]] = []
+        for line in output.splitlines():
+            if no_axioms.fullmatch(line.strip()):
+                reports.append([])
+            elif match := dependencies.fullmatch(line.strip()):
+                raw = match.group(1).strip()
+                entries = [item.strip() for item in raw.split(",")] if raw else []
+                if any(not item for item in entries):
+                    return None
+                reports.append(entries)
+        return reports[0] if len(reports) == 1 else None
