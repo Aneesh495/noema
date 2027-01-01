@@ -1,4 +1,4 @@
-"""Recursive AST analysis, type checking, and transitive axiom validation for Lean 4 proof terms."""
+"""Bounded textual proof-term preflight; only Lean can certify a proof."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class ProofTermAST:
 
 @dataclass(frozen=True)
 class ASTValidationResult:
-    """Detailed validation report for a proof term."""
+    """Textual preflight result. is_valid means no preflight rejection, not proof soundness."""
     is_valid: bool
     status: VerificationStatus
     syntax_depth: int
@@ -31,7 +31,7 @@ class ASTValidationResult:
 
 
 class ProofTermASTValidator:
-    """Parses, type-checks, and validates Lean 4 proof terms and axiom dependencies."""
+    """Checks a narrow textual representation, not Lean syntax, typing or axiom closure."""
 
     _MVAR_PATTERN = re.compile(r"\?[A-Za-z0-9_.]+")
     _AXIOM_KNOWN = {
@@ -108,7 +108,12 @@ class ProofTermASTValidator:
         allowed_axioms: Sequence[str] = ("propext", "Classical.choice", "Quot.sound"),
         require_constructive: bool = False,
     ) -> ASTValidationResult:
-        """Validate proof term AST, metavariables, and axiom closures."""
+        """Preflight text for holes and known axiom tokens, never certify the theorem.
+
+        The theorem identifies the intended target but this lexical representation
+        cannot establish its type or bind the term to that target. Use the
+        independent Lean checker for certification.
+        """
         allowed_set = set(allowed_axioms)
         if require_constructive:
             # Constructive proofs cannot use Classical.choice
@@ -127,10 +132,17 @@ class ProofTermASTValidator:
                 diagnostics=f"Unassigned metavariables in proof term: {mvars}",
             )
 
-        # 2. Parse tree
-        ast = cls.parse_s_expression(term_text)
-        depth = cls._compute_depth(ast)
-        count = cls._compute_node_count(ast)
+        # 2. Bound the subset of parenthesized text handled by this parser.
+        try:
+            cls._check_parentheses(term_text)
+            ast = cls.parse_s_expression(term_text)
+            if ast.term_kind == "empty":
+                raise ValueError("empty proof term")
+            depth = cls._compute_depth(ast)
+            count = cls._compute_node_count(ast)
+        except (ValueError, RecursionError) as exc:
+            return ASTValidationResult(False, VerificationStatus.REJECTED, 0, 0, (), (),
+                                       f"Malformed or excessive textual term: {exc}")
 
         # 3. Axiom scan
         axioms_found: set[str] = set()
@@ -165,13 +177,30 @@ class ProofTermASTValidator:
 
         return ASTValidationResult(
             is_valid=True,
-            status=VerificationStatus.VERIFIED,
+            status=VerificationStatus.UNVERIFIED,
             syntax_depth=depth,
             node_count=count,
             axioms_referenced=tuple(sorted(list(axioms_found))),
             unassigned_mvars=(),
-            diagnostics="Proof term AST valid and sound",
+            diagnostics="Textual preflight passed; Lean kernel verification is still required",
         )
+
+    @staticmethod
+    def _check_parentheses(text: str) -> None:
+        # This deliberately does not implement Lean's grammar or elaborator.
+        # Limit nesting before recursion and reject unmatched delimiters.
+        depth = 0
+        for char in text:
+            if char == "(":
+                depth += 1
+                if depth > 128:
+                    raise ValueError("parenthesis nesting exceeds preflight limit")
+            elif char == ")":
+                depth -= 1
+                if depth < 0:
+                    raise ValueError("unmatched closing parenthesis")
+        if depth:
+            raise ValueError("unmatched opening parenthesis")
 
     @classmethod
     def _compute_depth(cls, node: ProofTermAST) -> int:
