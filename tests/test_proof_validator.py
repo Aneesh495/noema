@@ -70,3 +70,17 @@ def test_validate_clean_proof_term(sample_theorem):
     assert res.is_valid
     assert res.status == VerificationStatus.VERIFIED
     assert res.node_count > 0
+
+@pytest.mark.parametrize("term", ["not_a_lean_constant", "(Eq.refl Nat)", "(by nonsense)"])
+def test_text_only_preflight_cannot_certify_any_theorem(sample_theorem, term):
+    """A clean token sequence is not a typed proof of the target statement."""
+    result = ProofTermASTValidator.validate_term(sample_theorem, term)
+    assert result.status == VerificationStatus.UNVERIFIED
+    assert "kernel" in result.diagnostics.lower()
+
+
+@pytest.mark.parametrize("term", ["", "  ", "()", "(fun x", "foo)", "(foo))", "(" * 300 + "x" + ")" * 300])
+def test_malformed_or_excessive_preflight_is_not_valid(sample_theorem, term):
+    result = ProofTermASTValidator.validate_term(sample_theorem, term)
+    assert not result.is_valid
+    assert result.status == VerificationStatus.REJECTED
