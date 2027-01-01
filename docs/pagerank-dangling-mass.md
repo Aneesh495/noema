@@ -48,6 +48,18 @@ as a paired reference, uniform ties, adversarial missing/zero seeds,
 and exceptional numeric controls. A counted scalar damping factor checks
 actual uniform-source multiplication work without a timing threshold.
 The paired timing test measures eight sweeps at a fixed graph size with
-many dangling nodes, no dangling nodes, and a small control. These
+many dangling nodes, no dangling nodes, and a small control. The fully linked cohort uses fifteen alternating pairs and the other cohorts five; each reports both median and observed range. These
 measurements are host-dependent; they are not end-to-end proof search
 benchmarks.
+
+
+The normalized restart term ((1-a)q) is invariant across sweeps. For
+ordinary Python float inputs it is computed once, copied without
+recomputation in the fully linked case, and combined with the uniform
+mass in the dangling case. Each sweep still adds edge contributions in
+sorted source order. The one-time (O(n)) vector does not change the
+asymptotic bound but removes repeated multiplication and mapping
+lookups. Custom numeric classes retain the scalar path so overloaded
+arithmetic dispatch is not silently changed. The fully linked regression
+compares zero, one, eight and forty iterations bit-for-bit against the
+literal reference and checks custom damping's restart-operation count.

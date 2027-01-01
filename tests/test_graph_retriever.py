@@ -325,3 +325,29 @@ def test_ppr_no_dangling_preserves_literal_evaluation_order():
         expected = _literal_ppr(graph, seeds, 0.85, steps, 0)
         actual = PersonalizedPageRankRetriever(graph, max_iterations=steps, tol=0).compute_ppr(seeds)
         assert actual == expected
+
+
+def test_ppr_restart_hoisting_preserves_numeric_dispatch_and_exact_linked_scores():
+    class CustomDamping(float):
+        def __new__(cls, value):
+            obj = super().__new__(cls, value)
+            obj.restarts = 0
+            return obj
+
+        def __rsub__(self, value):
+            self.restarts += 1
+            return value - float(self)
+
+    graph = PremiseDependencyGraph()
+    names = ["a", "b", "c", "d"]
+    for i, name in enumerate(names):
+        graph.add_premise(name, dependencies=[names[(i + 1) % 4], names[(i + 2) % 4]])
+    seeds = dict(zip(names, [0.0, 1.0, 0.25, 2.0]))
+    for steps in (0, 1, 8, 40):
+        damping = CustomDamping(0.85)
+        observed = PersonalizedPageRankRetriever(graph, damping=damping, max_iterations=steps, tol=0).compute_ppr(seeds)
+        expected = _literal_ppr(graph, seeds, 0.85, steps, 0)
+        assert observed == expected
+        assert damping.restarts == len(names) * steps
+        plain = PersonalizedPageRankRetriever(graph, damping=0.85, max_iterations=steps, tol=0).compute_ppr(seeds)
+        assert plain == expected
