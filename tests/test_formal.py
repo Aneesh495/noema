@@ -170,3 +170,50 @@ def test_nested_tactic_action_real_bridge():
     action = TacticAction.from_string("constructor\ncase left =>\n  exact True.intro\ncase right =>\n  exact True.intro")
     result = bridge.step(theorem, first.after_state, action, tactic_history=["intro n"])
     assert result.is_proved()
+
+@pytest.mark.parametrize("output", [
+    "",
+    "'unrelated' does not depend on any axioms",
+    "'checked_theorem' depends on axioms: [",
+    "'checked_theorem' does not depend on any axioms\n'checked_theorem' depends on axioms: [sorryAx]",
+])
+def test_checker_requires_unique_matching_axiom_report(monkeypatch, output):
+    from subprocess import CompletedProcess
+    monkeypatch.setattr("noema.formal.checker.subprocess.run",
+                        lambda *a, **kw: CompletedProcess(a, 0, output, ""))
+    theorem = TheoremSpec(theorem_id="checked", name="checked_theorem",
+                          module="Test.Basic", statement="True")
+    cert, audit = IndependentChecker(EnvironmentSpec(allowed_axioms=[])).verify_proof(
+        theorem, "exact True.intro")
+    assert cert.status == VerificationStatus.UNVERIFIED
+    assert not audit.is_valid and not audit.axioms_permitted
+    assert cert.verify_integrity()
+
+
+@pytest.mark.parametrize("output,expected", [
+    ("'checked_theorem' does not depend on any axioms", VerificationStatus.VERIFIED),
+    ("'checked_theorem' depends on axioms: [propext]", VerificationStatus.VERIFIED),
+    ("'checked_theorem' depends on axioms: [sorryAx]", VerificationStatus.REJECTED),
+])
+def test_checker_matching_axiom_report_controls(monkeypatch, output, expected):
+    from subprocess import CompletedProcess
+    monkeypatch.setattr("noema.formal.checker.subprocess.run",
+                        lambda *a, **kw: CompletedProcess(a, 0, output, ""))
+    theorem = TheoremSpec(theorem_id="checked", name="checked_theorem",
+                          module="Test.Basic", statement="True")
+    cert, audit = IndependentChecker(EnvironmentSpec(allowed_axioms=["propext"])).verify_proof(
+        theorem, "exact True.intro")
+    assert cert.status == expected
+    assert audit.is_valid == (expected == VerificationStatus.VERIFIED)
+
+
+def test_checker_unavailable_is_unverified(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise FileNotFoundError("lean")
+    monkeypatch.setattr("noema.formal.checker.subprocess.run", unavailable)
+    theorem = TheoremSpec(theorem_id="missing_lean", name="missing_lean",
+                          module="Test.Basic", statement="True")
+    cert, audit = IndependentChecker(EnvironmentSpec()).verify_proof(theorem, "exact True.intro")
+    assert cert.status == VerificationStatus.UNVERIFIED
+    assert not audit.is_valid and not audit.clean_exit_code
+    assert cert.verify_integrity()
