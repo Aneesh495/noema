@@ -141,19 +141,32 @@ class PersonalizedPageRankRetriever:
             aggregate = False
         linked = [(name, deps) for name, deps in outgoing if deps] if aggregate else outgoing
 
+        # Restart depends on the fixed teleport distribution, never on p.
+        # Keep the scalar recurrence for user-defined arithmetic so moving
+        # operations does not change custom numeric dispatch.
+        restart = None
+        if type(self.alpha) is float and all(type(value) is float for value in teleport.values()):
+            restart = {name: (1.0 - self.alpha) * teleport[name] for name in all_nodes}
+
         for _ in range(self.max_iter):
             if aggregate:
                 # Every destination receives the same total dangling mass.
                 # Accumulate once instead of scanning all destinations per
                 # dangling source; preserve the sorted real-edge order.
                 uniform_mass = sum(self.alpha * p[name] / n for name in dangling)
-                next_p = {
-                    name: (1.0 - self.alpha) * teleport[name] + uniform_mass
-                    for name in all_nodes
-                }
+                if restart is None:
+                    next_p = {
+                        name: (1.0 - self.alpha) * teleport[name] + uniform_mass
+                        for name in all_nodes
+                    }
+                else:
+                    next_p = {name: value + uniform_mass for name, value in restart.items()}
                 sources = linked
             else:
-                next_p = {name: (1.0 - self.alpha) * teleport[name] for name in all_nodes}
+                next_p = (
+                    {name: (1.0 - self.alpha) * teleport[name] for name in all_nodes}
+                    if restart is None else restart.copy()
+                )
                 sources = outgoing
 
             for u_name, out_edges in sources:
