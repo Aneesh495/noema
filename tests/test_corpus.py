@@ -108,3 +108,16 @@ def test_dependency_graph_rejects_cycles_without_mutation():
     with pytest.raises(ValueError, match="cycle"):
         graph.add_declaration("Self", ["Self"])
     assert "Self" not in graph.graph
+
+
+def test_development_corpus_does_not_claim_external_provenance():
+    public = get_public_held_out_theorems(300)
+    mini = get_minif2f_theorems()
+    for corpus, origin in [(public, "local_logic_templates"), (mini, "local_arithmetic_templates")]:
+        assert len({t.theorem_id for t in corpus}) == len(corpus)
+        assert all(t.metadata["origin"] == origin for t in corpus)
+        assert all(t.metadata["evaluation_scope"] == "synthetic_fixture" for t in corpus)
+        assert all("benchmark" not in t.metadata for t in corpus)
+        assert all("problem_id" not in t.metadata for t in corpus)
+    assert len({t.statement for t in public}) == 20
+    assert len({t.statement for t in mini}) == 8
