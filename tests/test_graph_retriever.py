@@ -268,7 +268,7 @@ def test_ppr_uniform_dangling_paired_medians(capsys):
             expected = old()
             assert new() == pytest.approx(expected, rel=1e-12, abs=1e-14)
             before, after = [], []
-            for trial in range(3):
+            for trial in range(15 if leaves == 0 else 5):
                 funcs = [(new, after), (old, before)] if trial % 2 else [(old, before), (new, after)]
                 for fn, timings in funcs:
                     start = time.perf_counter()
@@ -283,7 +283,9 @@ def test_ppr_uniform_dangling_paired_medians(capsys):
             for a, b in zip(actual_order, actual_order[1:]):
                 assert expected[a] + 1e-14 >= expected[b]
             print(f"PPR n={n}, dangling={leaves}, eight sweeps: paired median "
-                  f"{statistics.median(before):.3f} -> {statistics.median(after):.3f} ms")
+                  f"{statistics.median(before):.3f} -> {statistics.median(after):.3f} ms; "
+                  f"ranges [{min(before):.3f}, {max(before):.3f}] -> "
+                  f"[{min(after):.3f}, {max(after):.3f}] ms ({len(before)} pairs)")
 
 
 def test_ppr_all_dangling_keeps_stable_ties_and_zero_seed_fallback():
