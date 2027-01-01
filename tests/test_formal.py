@@ -183,7 +183,7 @@ def test_checker_requires_unique_matching_axiom_report(monkeypatch, output):
                         lambda *a, **kw: CompletedProcess(a, 0, output, ""))
     theorem = TheoremSpec(theorem_id="checked", name="checked_theorem",
                           module="Test.Basic", statement="True")
-    cert, audit = IndependentChecker(EnvironmentSpec(allowed_axioms=[])).verify_proof(
+    cert, audit = IndependentChecker(EnvironmentSpec(toolchain="leanprover/lean4:v4.8.0", allowed_axioms=[])).verify_proof(
         theorem, "exact True.intro")
     assert cert.status == VerificationStatus.UNVERIFIED
     assert not audit.is_valid and not audit.axioms_permitted
@@ -201,7 +201,7 @@ def test_checker_matching_axiom_report_controls(monkeypatch, output, expected):
                         lambda *a, **kw: CompletedProcess(a, 0, output, ""))
     theorem = TheoremSpec(theorem_id="checked", name="checked_theorem",
                           module="Test.Basic", statement="True")
-    cert, audit = IndependentChecker(EnvironmentSpec(allowed_axioms=["propext"])).verify_proof(
+    cert, audit = IndependentChecker(EnvironmentSpec(toolchain="leanprover/lean4:v4.8.0", allowed_axioms=["propext"])).verify_proof(
         theorem, "exact True.intro")
     assert cert.status == expected
     assert audit.is_valid == (expected == VerificationStatus.VERIFIED)
@@ -213,7 +213,7 @@ def test_checker_unavailable_is_unverified(monkeypatch):
     monkeypatch.setattr("noema.formal.checker.subprocess.run", unavailable)
     theorem = TheoremSpec(theorem_id="missing_lean", name="missing_lean",
                           module="Test.Basic", statement="True")
-    cert, audit = IndependentChecker(EnvironmentSpec()).verify_proof(theorem, "exact True.intro")
+    cert, audit = IndependentChecker(EnvironmentSpec(toolchain="leanprover/lean4:v4.8.0")).verify_proof(theorem, "exact True.intro")
     assert cert.status == VerificationStatus.UNVERIFIED
     assert not audit.is_valid and not audit.clean_exit_code
     assert cert.verify_integrity()
