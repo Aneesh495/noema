@@ -36,11 +36,17 @@ class ProofCertificate(BaseModel):
 
     def compute_hash(self) -> str:
         data = {
+            # Version the checksum domain. A v1 digest did not bind the
+            # displayed theorem name or statement, so it cannot authenticate
+            # replay identity and must not be accepted as a v2 checksum.
+            "certificate_format": 2,
             "theorem_id": self.theorem_id,
+            "theorem_name": self.theorem_name,
+            "statement": self.statement,
             "statement_hash": self.statement_hash,
             "environment_hash": self.environment_hash,
-            "tactic_script": self.tactic_script.strip(),
-            "proof_term": self.proof_term or "",
+            "tactic_script": self.tactic_script,
+            "proof_term": self.proof_term,
             "used_axioms": sorted(self.used_axioms),
             "used_premises": sorted(self.used_premises),
             "status": self.status.value,
@@ -54,7 +60,7 @@ class ProofCertificate(BaseModel):
         self.certificate_hash = self.compute_hash()
 
     def verify_integrity(self) -> bool:
-        """Verify that the certificate hash matches its content."""
+        """Check the current replay-identity checksum, not Lean proof validity."""
         if not self.certificate_hash:
             return False
         return self.compute_hash() == self.certificate_hash
