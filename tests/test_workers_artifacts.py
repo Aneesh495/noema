@@ -126,3 +126,37 @@ def test_explicit_empty_axiom_policy_does_not_restore_classical_defaults():
     audit = AxiomAuditor(allowed_axioms=set()).audit_certificate(cert)
     assert not audit.is_valid
     assert not audit.axioms_permitted
+
+
+@pytest.mark.parametrize("margin", ["", "    "])
+def test_nested_certificate_replay_is_a_valid_lean_proof(tmp_path, margin):
+    import shutil
+    import subprocess
+
+    script = "\n".join(margin + line for line in (
+        "constructor",
+        "· constructor",
+        "  · exact True.intro",
+        "  · exact True.intro",
+        "· exact True.intro",
+    ))
+    cert = ProofCertificate(
+        theorem_id="nested", theorem_name="nested_certificate",
+        statement="(True ∧ True) ∧ True", statement_hash="fixture",
+        environment_hash="core", tactic_script=script,
+        status=VerificationStatus.VERIFIED,
+    )
+    manager = CertificateManager(artifacts_dir=tmp_path)
+    manager.save_certificate(cert)
+    replay = tmp_path / "nested_replay.lean"
+    if shutil.which("lean") is not None:
+        result = subprocess.run(
+            ["lean", str(replay)], capture_output=True, text=True, timeout=30,
+            cwd=Path(__file__).resolve().parents[1] / "lean",
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+    # Even without a locally installed checker, assert the precise layout;
+    # CI installs Lean and independently compiles the generated file above.
+    expected = "  constructor\n  · constructor\n    · exact True.intro\n    · exact True.intro\n  · exact True.intro"
+    assert expected in replay.read_text(encoding="utf-8")
+    assert cert.verify_integrity()
