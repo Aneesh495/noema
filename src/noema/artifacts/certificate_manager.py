@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from pathlib import Path
 from noema.artifacts.axiom_auditor import AxiomAuditor
 from noema.contracts.certificates import CertificateAudit, ProofCertificate
@@ -27,8 +28,11 @@ class CertificateManager:
         # Also emit clean standalone replay file
         out_lean = self.artifacts_dir / f"{certificate.theorem_id}_replay.lean"
         with open(out_lean, "w", encoding="utf-8") as f:
-            lines = [f"  {l.strip()}" for l in certificate.tactic_script.strip().splitlines() if l.strip()]
-            indented = "\n".join(lines)
+            # Tactics use layout-sensitive syntax. Remove only a common
+            # margin, then embed the whole block at theorem indentation.
+            # Preserve nested branches, continuation lines and blank lines.
+            body = textwrap.dedent(certificate.tactic_script).strip("\r\n")
+            indented = textwrap.indent(body, "  ")
             f.write(
                 f"-- Standalone Lean 4 Replay Certificate for {certificate.theorem_name}\n"
                 f"-- Theorem ID: {certificate.theorem_id}\n"
