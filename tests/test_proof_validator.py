@@ -85,3 +85,23 @@ def test_malformed_or_excessive_preflight_is_not_valid(sample_theorem, term):
     result = ProofTermASTValidator.validate_term(sample_theorem, term)
     assert not result.is_valid
     assert result.status == VerificationStatus.REJECTED
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        "x" * (256 * 1024 + 1),
+        "(f " + "x " * 16384 + ")",
+    ],
+)
+def test_textual_preflight_rejects_excessive_size_and_node_count(sample_theorem, term):
+    result = ProofTermASTValidator.validate_term(sample_theorem, term)
+    assert result.status == VerificationStatus.REJECTED
+    assert not result.is_valid
+    assert "limit" in result.diagnostics.lower()
+
+
+def test_textual_preflight_accepts_terms_within_resource_budget(sample_theorem):
+    result = ProofTermASTValidator.validate_term(sample_theorem, "(f " + "x " * 1000 + ")")
+    assert result.status == VerificationStatus.UNVERIFIED
+    assert result.node_count == 1001
