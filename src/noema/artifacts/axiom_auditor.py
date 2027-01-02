@@ -16,10 +16,10 @@ class AxiomAuditor:
     }
 
     def __init__(self, allowed_axioms: set[str] | None = None):
-        self.allowed_axioms = allowed_axioms or self.STANDARD_CLASSICAL_AXIOMS
+        self.allowed_axioms = set(self.STANDARD_CLASSICAL_AXIOMS if allowed_axioms is None else allowed_axioms)
 
     def audit_certificate(self, certificate: ProofCertificate) -> CertificateAudit:
-        """Perform comprehensive semantic audit on an accepted proof certificate."""
+        """Check stored integrity and declared axiom policy; Lean certifies proof validity."""
         # 1. Check certificate cryptographic integrity
         if not certificate.verify_integrity():
             return CertificateAudit(

@@ -93,3 +93,36 @@ def test_axiom_auditor_rejects_unpermitted_axiom():
     assert not audit.is_valid
     assert not audit.axioms_permitted
     assert "CustomOracleAxiom" in audit.rejection_reason
+
+
+@pytest.mark.parametrize("field,replacement", [
+    ("statement", "False"),
+    ("theorem_name", "different_theorem"),
+    ("tactic_script", "  intro x\nrfl"),
+])
+def test_certificate_integrity_binds_exact_replay_identity(field, replacement):
+    cert = ProofCertificate(
+        theorem_id="thm_001", theorem_name="reflexive",
+        statement="∀ (x : Nat), x = x", statement_hash="h1",
+        environment_hash="h2", tactic_script="intro x\nrfl",
+        status=VerificationStatus.VERIFIED,
+    )
+    cert.seal()
+    assert cert.verify_integrity()
+    altered = cert.model_copy(update={field: replacement})
+    assert not altered.verify_integrity()
+    assert not AxiomAuditor().audit_certificate(altered).is_valid
+
+
+def test_explicit_empty_axiom_policy_does_not_restore_classical_defaults():
+    cert = ProofCertificate(
+        theorem_id="thm_classical", theorem_name="classical",
+        statement="True", statement_hash="h1", environment_hash="h2",
+        tactic_script="trivial", used_axioms=["Classical.choice"],
+        status=VerificationStatus.VERIFIED,
+    )
+    cert.seal()
+    assert AxiomAuditor().audit_certificate(cert).is_valid
+    audit = AxiomAuditor(allowed_axioms=set()).audit_certificate(cert)
+    assert not audit.is_valid
+    assert not audit.axioms_permitted
