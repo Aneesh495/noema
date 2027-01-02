@@ -33,6 +33,9 @@ class ASTValidationResult:
 class ProofTermASTValidator:
     """Checks a narrow textual representation, not Lean syntax, typing or axiom closure."""
 
+    # Bound preflight work independently of Lean's own verifier limits.
+    _MAX_TERM_CHARS = 256 * 1024
+    _MAX_TERM_NODES = 16384
     _MVAR_PATTERN = re.compile(r"\?[A-Za-z0-9_.]+")
     _AXIOM_KNOWN = {
         "Classical.choice",
@@ -44,6 +47,14 @@ class ProofTermASTValidator:
     @classmethod
     def parse_s_expression(cls, text: str) -> ProofTermAST:
         """Parse parenthesized Lean expression text into an abstract syntax tree."""
+        cls._check_parentheses(text)
+        return cls._parse_bounded(text, [cls._MAX_TERM_NODES])
+
+    @classmethod
+    def _parse_bounded(cls, text: str, remaining: list[int]) -> ProofTermAST:
+        remaining[0] -= 1
+        if remaining[0] < 0:
+            raise ValueError("node count exceeds preflight limit")
         clean = text.strip()
         if not clean:
             return ProofTermAST(term_kind="empty", head="", raw_text="")
@@ -59,7 +70,7 @@ class ProofTermASTValidator:
             return ProofTermAST(term_kind="empty", head="", raw_text=clean)
 
         head = tokens[0]
-        args = tuple(cls.parse_s_expression(t) for t in tokens[1:])
+        args = tuple(cls._parse_bounded(t, remaining) for t in tokens[1:])
 
         kind = "app"
         if head in ("fun", "λ"):
@@ -119,6 +130,10 @@ class ProofTermASTValidator:
             # Constructive proofs cannot use Classical.choice
             allowed_set.discard("Classical.choice")
 
+        if len(term_text) > cls._MAX_TERM_CHARS:
+            return ASTValidationResult(False, VerificationStatus.REJECTED, 0, 0, (), (),
+                                       "Text length exceeds preflight limit")
+
         # 1. Metavariables check
         mvars = sorted(list(set(cls._MVAR_PATTERN.findall(term_text))))
         if mvars:
@@ -134,7 +149,6 @@ class ProofTermASTValidator:
 
         # 2. Bound the subset of parenthesized text handled by this parser.
         try:
-            cls._check_parentheses(term_text)
             ast = cls.parse_s_expression(term_text)
             if ast.term_kind == "empty":
                 raise ValueError("empty proof term")
@@ -185,10 +199,12 @@ class ProofTermASTValidator:
             diagnostics="Textual preflight passed; Lean kernel verification is still required",
         )
 
-    @staticmethod
-    def _check_parentheses(text: str) -> None:
+    @classmethod
+    def _check_parentheses(cls, text: str) -> None:
         # This deliberately does not implement Lean's grammar or elaborator.
         # Limit nesting before recursion and reject unmatched delimiters.
+        if len(text) > cls._MAX_TERM_CHARS:
+            raise ValueError("text length exceeds preflight limit")
         depth = 0
         for char in text:
             if char == "(":
